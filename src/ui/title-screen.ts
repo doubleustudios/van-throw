@@ -12,17 +12,18 @@ export function titleScreen(options: {
   readAloud: (words: () => string) => HTMLElement;
   onPlay: () => void;
 }): Screen {
-  const lines = [`${words.howToPlay} ${words.goal(options.goal)}`, words.controls];
+  const lines = [`${words.howToPlay} ${words.goal(options.goal)}`, words.tapping, words.keys];
   const best = options.bestScore > 0 ? words.best(options.bestScore) : null;
   const notKept = options.kept ? null : words.notKept;
   const spoken = [options.title, ...lines, best, notKept].filter(Boolean).join(' ');
 
   const play = button({ label: words.play, kind: 'go', icon: 'play', onPress: options.onPlay });
+  const name = row(icon('monkey'), text('h1', options.title));
+  name.classList.add('name');
   const element = document.createElement('section');
   element.className = 'title-screen';
   element.append(
-    icon('star'),
-    text('h1', options.title),
+    name,
     ...lines.map((line) => text('p', line)),
     row(options.readAloud(() => spoken), play),
   );

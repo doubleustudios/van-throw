@@ -9,7 +9,7 @@ export interface Hud extends Screen {
 
 /** The score, the time left and the pause button, over the game. */
 export function hud(onPause: () => void): Hud {
-  const score = scoreCounter(words.score, 'star');
+  const score = scoreCounter(words.score, 'smile');
   const time = progressBar(words.timeLeft, 1);
   const element = document.createElement('section');
   element.className = 'hud';

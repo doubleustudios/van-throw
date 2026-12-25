@@ -7,21 +7,48 @@
  */
 export const theme = {
   colors: {
-    // A game adds its own colours for its scene to this list, such as snow.
     /** Text on light panels, and the darkest outlines. */
-    ink: '#221c44',
+    ink: '#33201a',
     /** Panels, and text on top of dark or coloured areas. */
-    panel: '#fffaf0',
-    /** The main button on a screen, and the player. */
-    primary: '#6a3fd4',
+    panel: '#fff8ea',
+    /** The main button on a screen, and the monkey's waistcoat. */
+    primary: '#b8400f',
     /** Start, carry on, correct. */
     go: '#12784f',
     /** Stop, leave. */
-    stop: '#b8323e',
-    /** Things to collect, progress, and the keyboard-focus ring. */
-    highlight: '#ffc53d',
+    stop: '#a3264a',
+    /** Giggles, progress, and the keyboard-focus ring. */
+    highlight: '#ffc933',
     /** Behind the menus. Light words sit on it, so it stays dark. */
-    background: '#1b2260',
+    background: '#16424d',
+
+    // The park.
+    grass: '#93cf6c',
+    grassDark: '#74b555',
+    path: '#f1ddb0',
+    leaf: '#3f8f52',
+    bark: '#8d6245',
+    // The van and its cage.
+    van: '#2f9fb0',
+    vanDark: '#1d7482',
+    bar: '#dfe8ea',
+    glass: '#c9eef5',
+    straw: '#e9c46a',
+    // The monkey and the people.
+    fur: '#7d4e33',
+    furLight: '#f0c79c',
+    skinLight: '#f7cfab',
+    skinMid: '#c98f63',
+    skinDark: '#8a5638',
+    plum: '#7a4fb5',
+    sky: '#4aa3e8',
+    rose: '#ef7fa4',
+    cherry: '#e6473c',
+    // Things to throw. None is red when it lands, so nobody looks hurt.
+    jelly: '#c9ea3a',
+    cream: '#fffdf5',
+    crust: '#d9964a',
+    water: '#5cc3f5',
   },
   font: {
     family: "'Fredoka Variable', ui-rounded, 'Arial Rounded MT Bold', system-ui, sans-serif",

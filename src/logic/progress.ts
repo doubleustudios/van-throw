@@ -10,7 +10,7 @@ const isCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0;
 
 export const progressSave: SaveDefinition<Progress> = {
-  version: 2,
+  version: 1,
   defaults: () => ({ bestScore: 0, roundsPlayed: 0 }),
   validate: (data): data is Progress =>
     typeof data === 'object' &&
@@ -19,11 +19,7 @@ export const progressSave: SaveDefinition<Progress> = {
     isCount(data.bestScore) &&
     'roundsPlayed' in data &&
     isCount(data.roundsPlayed),
-  migrations: {
-    // Version 1 held only the best score, as { best }. It is here to show how
-    // a migration is written.
-    1: (data) => ({ bestScore: (data as { best: number }).best, roundsPlayed: 0 }),
-  },
+  migrations: {},
 };
 
 /** Counts a finished round, and keeps the score if it is the best so far. */
