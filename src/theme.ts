@@ -29,7 +29,13 @@ export const theme = {
     leaf: '#3f8f52',
     bark: '#8d6245',
     hill: '#7cbf73',
-    air: '#bfe9f7',
+    air: '#a9defa',
+    skyTop: '#4fa9ea',
+    /** Far away, where the hills meet the sky. */
+    haze: '#e3f3f4',
+    /** The light of the sun, and the light in the shade. */
+    sunlight: '#fff0cf',
+    shade: '#bcc0cc',
     // The cage, and the van it came in.
     floor: '#dfb878',
     van: '#2f9fb0',

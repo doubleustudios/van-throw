@@ -47,13 +47,13 @@ export const turnBetween = (from: number, to: number) => {
 };
 
 /** How far to the right of the eyes a place is, and how far in front. */
-export function fromEyes(eyes: Eyes, place: Place): { side: number; depth: number } {
+function fromEyes(eyes: Eyes, place: Place): { side: number; depth: number } {
   const [x, z] = [place.x - eyes.x, place.z - eyes.z];
   const [sin, cos] = [Math.sin(eyes.heading), Math.cos(eyes.heading)];
   return { side: x * cos - z * sin, depth: x * sin + z * cos };
 }
 
-export const spotAt = (side: number, depth: number, height: number): Spot => {
+const spotAt = (side: number, depth: number, height: number): Spot => {
   const scale = VIEW.focal / depth;
   return { x: VIEW.width / 2 + side * scale, y: VIEW.horizon + (VIEW.eye - height) * scale, scale };
 };
@@ -62,18 +62,6 @@ export const spotAt = (side: number, depth: number, height: number): Spot => {
 export function project(eyes: Eyes, place: Place, height = 0): Spot | null {
   const { side, depth } = fromEyes(eyes, place);
   return depth < VIEW.near ? null : spotAt(side, depth, height);
-}
-
-/** The part of a straight line that is in front, or null when all of it is behind. */
-export function projectLine(eyes: Eyes, from: Place, to: Place, height = 0): readonly [Spot, Spot] | null {
-  const [one, two] = [fromEyes(eyes, from), fromEyes(eyes, to)];
-  if (one.depth < VIEW.near && two.depth < VIEW.near) return null;
-  const cut = (end: typeof one, other: typeof one): Spot => {
-    if (end.depth >= VIEW.near) return spotAt(end.side, end.depth, height);
-    const part = (VIEW.near - end.depth) / (other.depth - end.depth);
-    return spotAt(end.side + (other.side - end.side) * part, VIEW.near, height);
-  };
-  return [cut(one, two), cut(two, one)];
 }
 
 /** Which way a place across the screen is. */
@@ -87,14 +75,6 @@ export function groundAt(eyes: Eyes, x: number, y: number): Place | null {
   const [sin, cos] = [Math.sin(eyes.heading), Math.cos(eyes.heading)];
   return { x: eyes.x + side * cos + depth * sin, z: eyes.z - side * sin + depth * cos };
 }
-
-/** How far it is to a circle around the middle, looking from inside it. */
-export const toCircle =
-  (radius: number) =>
-  ({ x, z }: Place, heading: number): number => {
-    const along = x * Math.sin(heading) + z * Math.cos(heading);
-    return -along + Math.sqrt(along ** 2 + radius ** 2 - x ** 2 - z ** 2);
-  };
 
 /** How far it is to the side of a square around the middle, `half` as wide. */
 export const toSquare =

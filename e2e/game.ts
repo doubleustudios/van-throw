@@ -21,8 +21,8 @@ export const game = {
   titleWords: words.howToPlay,
   /** What the end screen says about a score. */
   scoreWords: (score: number) => words.giggles(score),
-  /** On the monkey's left sleeve, which is drawn in the primary colour. */
-  primarySpot: { x: 316, y: 714 },
+  /** On the cuff of the monkey's left sleeve, which is drawn in the primary colour. */
+  primarySpot: { x: 220, y: 703 },
   /** What the save holds after one round. */
   saved: (score: number): Progress => ({ bestScore: score, roundsPlayed: 1 }),
   primary: theme.colors.primary,

@@ -44,6 +44,8 @@ A kids' game built with Phaser 4.3, TypeScript (strict) and Vite. It is for chil
 
 This is Phaser 4, and much of what is written about Phaser online is for version 3. Phaser ships its own guides for AI tools: read the matching `node_modules/phaser/skills/<topic>/SKILL.md` before using a part of Phaser for the first time. Start with `phaser4-core`, and see `v3-to-v4-migration` when something from version 3 does not work. The version is pinned; do not raise it as part of other work.
 
+This game's park is a `World3D`, Phaser's own 3D (read its `world3d` guide). `src/scenes/workshop.ts` makes the parts that models are built from, `park.ts` holds the world, its light and its camera, and `person.ts`, `toys.ts` and `monkey.ts` are the models. The rules know nothing of 3D: the camera matches the sums in `src/logic/view.ts`, so a tap lands on what it touches. `park.ts` draws a simpler picture on a device that cannot keep up.
+
 Where Phaser's guides and this file differ, follow this file. Two places where they do:
 
 - The guides place things with `this.scale.width`. Here, use 1280x720, or the size in the game's own rules.
