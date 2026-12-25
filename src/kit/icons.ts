@@ -12,6 +12,8 @@ const PATHS = {
   soundOff:
     '<path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5" fill="currentColor"/><circle cx="16.5" cy="15.5" r="2.5" fill="currentColor"/><path d="M3.5 3.5l17 17" stroke-width="3"/>',
   turn: '<rect x="3" y="8" width="18" height="12" rx="2.5"/><path d="M8 4.5A9 9 0 0 1 16 4l-2-2M16 4l-2 2"/>',
+  /** A ball on its way, with lines behind it. */
+  throw: '<circle cx="16" cy="8" r="5" fill="currentColor"/><path d="M9.5 14.500 4 20M7.500 10.500 3.500 14.500M13.500 16.500 9.500 20.500"/>',
   star: '<path d="m12 3 2.7 5.7 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3 1.2-6.2L3 9.5l6.3-.8L12 3Z" fill="currentColor"/>',
   heart: '<path d="M12 20C5 15.2 3 11.8 3 8.800A4.8 4.8 0 0 1 12 6.600a4.8 4.8 0 0 1 9 2.200c0 3-2 6.4-9 11.200Z" fill="currentColor"/>',
   coin: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5" fill="currentColor"/>',

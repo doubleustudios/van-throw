@@ -65,6 +65,8 @@ export const setTheScene = (page: Page) =>
         ...scene.round,
         score: 0,
         player: start,
+        pace: 0,
+        spin: 0,
         target: null,
         holding: null,
         items: [{ id: 10_000, kind: 'robot', ...toy }],
@@ -77,6 +79,8 @@ export const setTheScene = (page: Page) =>
     { start, toy, target },
   );
 
+/** The middle of the stick, and how far to push it to go all the way. */
+export const stick = { x: 138, y: 582, reach: 78 } as const;
 /** Where to tap for the toy, at the start of the scene. */
 export const toySpot = project(start, toy, 0.25)!;
 /** Where to tap for the person, from wherever the monkey is now. */

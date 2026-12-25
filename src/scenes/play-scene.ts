@@ -5,8 +5,11 @@ import { freshSeed } from '../kit/random.ts';
 import {
   heightOf,
   isOver,
+  personAhead,
+  placeOf,
   readTap,
   RULES,
+  standStill,
   startRound,
   stepRound,
   type Item,
@@ -38,10 +41,8 @@ export const PARK = 'park';
 const TOY_HEIGHT = 0.28;
 /** A finger or mouse that moves further than this is dragging, not tapping. */
 const DRAG = 14;
-/** How near the side of the screen a mouse turns the view. */
-const SIDE = 120;
-/** The buttons and the score are above this. */
-const HUD_BOTTOM = 130;
+/** The middle of somebody standing up. */
+const PERSON_MIDDLE = 0.85;
 const HINT = { fromSide: 74, y: 400, reach: 80 } as const;
 
 /** Draws what the monkey sees and passes input to the rules in src/logic/throw.ts. */
@@ -56,10 +57,8 @@ export class PlayScene extends Phaser.Scene {
   private keys!: Record<'LEFT' | 'RIGHT' | 'UP' | 'DOWN' | 'A' | 'D' | 'W' | 'S' | 'SPACE', Phaser.Input.Keyboard.Key>;
   private asked = nothing();
   private drag: { id: number; from: number; x: number; moved: boolean } | null = null;
-  /** The mouse at the side of the screen, from -1, far left, to 1, far right. */
-  private side = 0;
-  /** Throwing with the keys goes to the middle, which is shown with a ring. */
-  private usingKeys = false;
+  /** How the stick on the screen is being pushed. */
+  private stick: Pick<Move, 'forward' | 'turn'> = { forward: 0, turn: 0 };
 
   init(events: PlayEvents): void {
     this.report = events;
@@ -68,8 +67,17 @@ export class PlayScene extends Phaser.Scene {
     this.things.clear();
     this.asked = nothing();
     this.drag = null;
-    this.side = 0;
-    this.usingKeys = false;
+    this.stick = { forward: 0, turn: 0 };
+  }
+
+  /** The stick on the screen. */
+  steer(stick: Pick<Move, 'forward' | 'turn'>): void {
+    this.stick = stick;
+  }
+
+  /** Throws at whoever has the ring around them, or straight ahead. */
+  throwAhead(): void {
+    this.asked.throwAt = 'ahead';
   }
 
   create(): void {
@@ -126,41 +134,36 @@ export class PlayScene extends Phaser.Scene {
     const { SPACE, ...running } = this.keys;
     // Running gives up the focus a button had, so that Space is for throwing again.
     for (const key of Object.values(running)) {
-      key.on(Phaser.Input.Keyboard.Events.DOWN, () => {
-        this.usingKeys = true;
-        this.side = 0;
-        focusedButton()?.blur();
-      });
+      key.on(Phaser.Input.Keyboard.Events.DOWN, () => focusedButton()?.blur());
     }
     // Not JustDown, which misses a press shorter than one frame.
     SPACE.on(Phaser.Input.Keyboard.Events.DOWN, () => {
-      if (focusedButton()) return;
-      this.usingKeys = true;
-      this.side = 0;
-      this.asked.throwAt = this.round.player.heading;
+      if (!focusedButton()) this.throwAhead();
     });
   }
 
-  /** Tap to grab, run or throw. Drag, or put the mouse at the side, to look around. */
+  /** Tap to grab, run or throw. Drag to look around. */
   private listenToPointers(): void {
     const at = (pointer: Phaser.Input.Pointer) => this.cameras.main.getWorldPoint(pointer.x, pointer.y);
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       const { x } = at(pointer);
-      this.usingKeys = false;
-      this.side = 0;
+      // Playing gives up the focus a button had, so that Space is for throwing again.
+      focusedButton()?.blur();
       this.drag = { id: pointer.id, from: x, x, moved: false };
     });
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
-      const { x, y } = at(pointer);
-      if (this.drag?.id === pointer.id && pointer.isDown) {
-        this.drag.moved ||= Math.abs(x - this.drag.from) > DRAG;
-        // The park moves with the finger, so the eyes turn the other way.
-        if (this.drag.moved) this.asked.look -= (x - this.drag.x) / VIEW.focal;
-        if (this.drag.moved) this.drag.x = x;
-      } else if (!pointer.wasTouch) {
-        const over = Math.abs(x - VIEW.width / 2) - (VIEW.width / 2 - SIDE);
-        this.side = over > 0 && y > HUD_BOTTOM ? Math.sign(x - VIEW.width / 2) * Math.min(1, 0.3 + over / SIDE) : 0;
+      if (this.drag?.id !== pointer.id || !pointer.isDown) return;
+      const { x } = at(pointer);
+      const { drag } = this;
+      if (!drag.moved) {
+        if (Math.abs(x - drag.from) <= DRAG) return;
+        // Starts from here, so that the view does not jump.
+        drag.moved = true;
+        drag.x = drag.from + Math.sign(x - drag.from) * DRAG;
       }
+      // The park moves with the finger, so the eyes turn the other way.
+      this.asked.look -= (x - drag.x) / VIEW.focal;
+      drag.x = x;
     });
     this.input.on(Phaser.Input.Events.POINTER_UP, (pointer: Phaser.Input.Pointer) => {
       if (this.drag?.id !== pointer.id) return;
@@ -172,16 +175,14 @@ export class PlayScene extends Phaser.Scene {
       const onHint = hint && Math.hypot(x - hintX(hint.side), y - HINT.y) < HINT.reach;
       Object.assign(this.asked, onHint ? { goTo: hint.item } : readTap(this.round, x, y));
     });
-    this.input.on(Phaser.Input.Events.GAME_OUT, () => {
-      this.side = 0;
-    });
   }
 
   private readMove(): Move {
     const { LEFT, RIGHT, UP, DOWN, A, D, W, S } = this.keys;
     const forward = Number(UP.isDown || W.isDown) - Number(DOWN.isDown || S.isDown);
     const turn = Number(RIGHT.isDown || D.isDown) - Number(LEFT.isDown || A.isDown);
-    const move = { ...this.asked, forward, turn: turn || this.side };
+    const { stick } = this;
+    const move = { ...this.asked, forward: forward || stick.forward, turn: turn || stick.turn };
     this.asked = nothing();
     return move;
   }
@@ -190,11 +191,11 @@ export class PlayScene extends Phaser.Scene {
     this.input.keyboard?.resetKeys();
     this.asked = nothing();
     this.drag = null;
-    this.side = 0;
+    this.round = standStill(this.round);
   }
 
   private show(ms: number): void {
-    const { player, holding, walkers, items, thrown, target } = this.round;
+    const { player, holding, walkers, items, thrown } = this.round;
     const calm = prefersReducedMotion();
     this.park.show(player, ms, calm);
 
@@ -228,8 +229,7 @@ export class PlayScene extends Phaser.Scene {
     removeOthers(this.things, [...items, ...thrown], ({ model }) => model.destroy());
 
     // Only the arms move with each step. The view itself never shakes.
-    const isRunning = target !== null || this.keys?.UP.isDown || this.keys?.W.isDown;
-    this.monkey.show(player, holding, isRunning, ms, calm);
+    this.monkey.show(player, holding, Math.abs(this.round.pace) > 1, ms, calm);
     this.showHints(calm);
   }
 
@@ -243,16 +243,15 @@ export class PlayScene extends Phaser.Scene {
     return thing;
   }
 
-  /** An arrow over the nearest thing to grab, or a ring where the keys throw. */
+  /** An arrow over the nearest thing to grab, or a ring around whoever a throw would go to. */
   private showHints(calm: boolean): void {
     const { player, holding, items, target } = this.round;
     const pen = this.hints.clear();
     if (holding) {
-      if (!this.usingKeys) return;
-      pen.lineStyle(5, color.panel, 0.9);
-      pen.strokeCircle(VIEW.width / 2, VIEW.horizon, 26);
-      pen.fillStyle(color.panel, 0.9);
-      pen.fillCircle(VIEW.width / 2, VIEW.horizon, 5);
+      const person = personAhead(this.round);
+      const spot = person && project(player, placeOf(person), PERSON_MIDDLE);
+      if (spot) ring(pen, spot.x, spot.y, Math.max(44, spot.scale * 1.05));
+      else ring(pen, VIEW.width / 2, VIEW.horizon, 22);
       return;
     }
     if (target) return;
@@ -287,7 +286,7 @@ export class PlayScene extends Phaser.Scene {
 const nothing = (): {
   look: number;
   goTo: Place | null;
-  throwAt: number | null;
+  throwAt: Move['throwAt'];
 } => ({
   look: 0,
   goTo: null,
@@ -300,6 +299,14 @@ const isOnScreen = (spot: Spot | null): spot is Spot =>
 
 const focusedButton = (): HTMLButtonElement | null =>
   document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
+
+/** A bright ring with a dark edge, which shows up on grass, sky and people. */
+function ring(pen: Pen, x: number, y: number, radius: number): void {
+  pen.lineStyle(12, color.ink, 0.75);
+  pen.strokeCircle(x, y, radius);
+  pen.lineStyle(6, color.highlight);
+  pen.strokeCircle(x, y, radius);
+}
 
 /** A fat arrowhead with a dark edge, pointing across or down. */
 function arrow(pen: Pen, x: number, y: number, across: number, down: number, size: number): void {

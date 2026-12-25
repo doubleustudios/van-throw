@@ -3,6 +3,7 @@ import { createKit } from './kit/kit.ts';
 import { keepOffline } from './kit/offline.ts';
 import { createPhaserGame } from './kit/phaser-game.ts';
 import { hasWon, RULES } from './logic/throw.ts';
+import { readStick } from './logic/stick.ts';
 import { addRound, progressSave, raiseBest } from './logic/progress.ts';
 import { Park } from './scenes/park.ts';
 import { PARK, PlayScene, type PlayEvents } from './scenes/play-scene.ts';
@@ -62,21 +63,32 @@ function showTitle(): void {
 
 function showPlay(): void {
   screens.show(() => {
-    const screen = hud(() => {
-      if (!playing || dialogs.isOpen || screens.changing) return;
-      openPauseDialog({
-        dialogs,
-        readAloud,
-        onLeave: () => {
-          playing = false;
-          dialogs.closeAll();
-          showTitle();
-        },
-      });
+    const round = game!.scene.getScene<PlayScene>(PLAY);
+    const screen = hud({
+      onPause: () => {
+        if (!playing || dialogs.isOpen || screens.changing) return;
+        openPauseDialog({
+          dialogs,
+          readAloud,
+          onLeave: () => {
+            playing = false;
+            dialogs.closeAll();
+            showTitle();
+          },
+        });
+      },
+      onStick: (x, y) => round.steer(readStick(x, y)),
+      onThrow: () => round.throwAhead(),
     });
     const events: PlayEvents = {
-      onPickUp: () => sound.play('pickUp'),
-      onThrow: () => sound.play('throw'),
+      onPickUp: () => {
+        sound.play('pickUp');
+        screen.setHolding(true);
+      },
+      onThrow: () => {
+        sound.play('throw');
+        screen.setHolding(false);
+      },
       onGiggle: (score) => {
         screen.setScore(score);
         sound.play('giggle');
