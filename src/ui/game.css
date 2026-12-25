@@ -1,0 +1,62 @@
+/* This game's own screens. Shared parts are styled in src/kit/kit.css, and
+   colours and type sizes come from src/theme.ts. */
+
+.title-screen,
+.end-screen {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 30px;
+  background: var(--color-background);
+  color: var(--color-panel);
+  text-align: center;
+}
+
+.title-screen > .icon {
+  margin-bottom: -10px;
+  color: var(--color-highlight);
+  font-size: calc(var(--font-size-title) * 1.25);
+}
+
+.title-screen .button-go {
+  min-width: 320px;
+  min-height: 116px;
+  font-size: calc(var(--font-size-button) * 1.4);
+}
+
+.title-screen .best {
+  color: var(--color-highlight);
+  font-weight: 600;
+}
+
+.end-screen .panel {
+  min-width: 760px;
+}
+
+.end-score {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: var(--font-size-title);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.end-score .icon {
+  color: color-mix(in srgb, var(--color-highlight), var(--color-ink) 12%);
+}
+
+.hud {
+  position: absolute;
+  inset: 24px 132px auto 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 40px;
+}
+
+.hud .progress {
+  max-width: 480px;
+}

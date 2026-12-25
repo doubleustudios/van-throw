@@ -1,0 +1,393 @@
+@import '@fontsource-variable/fredoka/wght.css';
+
+/* Every colour, type size and time here comes from src/theme.ts. Lengths are
+   game units: 100px is 100 of the 1280 across the game, at any screen size. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  background: var(--color-background);
+  color: var(--color-ink);
+  font-family: var(--font-family);
+  font-size: var(--font-size-body);
+  font-weight: 500;
+  line-height: 1.3;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.stage {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.stage-canvas,
+.layer,
+.curtain {
+  position: absolute;
+  inset: 0;
+}
+
+.stage-canvas canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.stage-ui {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
+}
+
+/* Taps go through to the game except where there is something to press. */
+.stage-ui,
+.layer,
+.corner {
+  pointer-events: none;
+}
+
+.button,
+.dialog-backdrop {
+  pointer-events: auto;
+}
+
+.corner {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+}
+
+.curtain {
+  background: var(--color-background);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity calc(var(--motion-screen-ms) / 2) ease-in-out;
+}
+
+.curtain.is-moving {
+  pointer-events: auto;
+}
+
+.curtain.is-closed {
+  opacity: 1;
+}
+
+/* Words */
+
+h1,
+h2,
+p {
+  margin: 0;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: var(--font-size-title);
+  font-weight: 700;
+  line-height: 1;
+}
+
+h2 {
+  font-size: calc(var(--font-size-title) * 0.55);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.small {
+  font-size: var(--font-size-small);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  width: 1.3em;
+  height: 1.3em;
+}
+
+.icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+
+/* Buttons stand on a solid edge and sink onto it when pressed. */
+
+.button {
+  --face: var(--color-primary);
+  --edge: color-mix(in srgb, var(--face), var(--color-ink) 45%);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  /* 88 game units is 70 real pixels when the game is shown 1024 wide. */
+  min-width: 88px;
+  min-height: 88px;
+  padding: 0 36px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--face);
+  color: var(--color-panel);
+  box-shadow: 0 8px 0 var(--edge);
+  font: inherit;
+  font-size: var(--font-size-button);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: none;
+  transition:
+    transform var(--motion-press-ms) ease-out,
+    box-shadow var(--motion-press-ms) ease-out,
+    background-color var(--motion-press-ms) ease-out;
+}
+
+.button-go {
+  --face: var(--color-go);
+}
+
+.button-stop {
+  --face: var(--color-stop);
+}
+
+.button-plain {
+  --face: color-mix(in srgb, var(--color-panel), var(--color-ink) 9%);
+  --edge: color-mix(in srgb, var(--color-panel), var(--color-ink) 38%);
+  color: var(--color-ink);
+}
+
+.button-icon {
+  width: 88px;
+  padding: 0;
+  font-size: calc(var(--font-size-button) * 1.15);
+}
+
+@media (hover: hover) {
+  .button:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--face), var(--color-panel) 16%);
+  }
+
+  .button-plain:hover:not(:disabled) {
+    background: var(--color-panel);
+  }
+}
+
+.button[data-state='hover'] {
+  background: color-mix(in srgb, var(--face), var(--color-panel) 16%);
+}
+
+.button-plain[data-state='hover'] {
+  background: var(--color-panel);
+}
+
+.button.is-pressed {
+  transform: translateY(7px);
+  box-shadow: 0 1px 0 var(--edge);
+}
+
+/* A dark line inside a bright one shows up on any background. */
+.button:focus-visible,
+.button[data-state='focus'] {
+  outline: 7px solid var(--color-highlight);
+  outline-offset: 5px;
+  box-shadow:
+    0 8px 0 var(--edge),
+    0 0 0 5px var(--color-ink);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  filter: grayscale(0.8);
+  opacity: 0.5;
+}
+
+.is-speaking {
+  --face: var(--color-highlight);
+  --edge: color-mix(in srgb, var(--color-highlight), var(--color-ink) 45%);
+}
+
+/* iPads that stop at iPadOS 15 cannot mix colours. Plain ones are clear enough. */
+@supports not (color: color-mix(in srgb, currentcolor, transparent)) {
+  .button,
+  .button-plain {
+    --edge: var(--color-ink);
+  }
+
+  .button-plain {
+    --face: var(--color-panel);
+  }
+
+  .dialog-backdrop.dialog-backdrop {
+    background: var(--color-ink);
+  }
+}
+
+/* Panels and dialogs */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+  padding: 44px 56px 52px;
+  border-radius: calc(var(--radius) * 1.4);
+  background: var(--color-panel);
+  color: var(--color-ink);
+  text-align: center;
+}
+
+.dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--color-ink), transparent 40%);
+}
+
+.dialog {
+  min-width: 620px;
+  max-width: 960px;
+  outline: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialog {
+    animation: dialog-in calc(var(--motion-screen-ms) / 2) ease-out;
+  }
+
+  .is-bumped {
+    animation: bump calc(var(--motion-press-ms) * 2.5) ease-out;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.96);
+  }
+}
+
+@keyframes bump {
+  40% {
+    transform: scale(1.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button,
+  .curtain {
+    transition: none;
+  }
+}
+
+/* Score and progress */
+
+.score {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 88px;
+  padding: 0 32px 0 26px;
+  border-radius: var(--radius);
+  background: var(--color-panel);
+  color: var(--color-ink);
+  font-size: calc(var(--font-size-button) * 1.3);
+  font-weight: 700;
+}
+
+.score .icon {
+  /* A game whose points are not gold sets --score-icon in its own CSS. */
+  color: var(--score-icon, color-mix(in srgb, var(--color-highlight), var(--color-ink) 12%));
+}
+
+.score-number {
+  display: inline-block;
+  min-width: 1.2em;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress {
+  width: 100%;
+  min-width: 320px;
+  height: 32px;
+  overflow: hidden;
+  border: 6px solid var(--color-panel);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--color-ink), var(--color-panel) 22%);
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--color-highlight);
+  transform-origin: 0 50%;
+}
+
+.dialog .progress {
+  border-color: color-mix(in srgb, var(--color-panel), var(--color-ink) 14%);
+}
+
+/* Quiz */
+
+.quiz-sum {
+  font-size: calc(var(--font-size-title) * 0.8);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.quiz-choice {
+  min-width: 180px;
+  min-height: 120px;
+  font-size: calc(var(--font-size-title) * 0.6);
+}
+
+/* Shown instead of the game while an iPad is held upright. */
+
+.turn {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 32px;
+  padding: 40px;
+  background: var(--color-background);
+  color: var(--color-panel);
+  font-size: var(--font-size-button);
+  text-align: center;
+}
+
+.turn .icon {
+  color: var(--color-highlight);
+  font-size: var(--font-size-title);
+}

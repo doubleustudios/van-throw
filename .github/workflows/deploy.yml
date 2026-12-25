@@ -1,0 +1,64 @@
+name: Put the game online
+
+# Runs after every merge. Until GitHub Pages is turned on for the repository
+# (Settings > Pages > Source: GitHub Actions) it stops early and says so. After
+# turning it on, run this once by hand from the Actions tab.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      online: ${{ steps.pages.outputs.online }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Is GitHub Pages turned on?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          kind=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null || true)
+          if [ "$kind" = "workflow" ]; then
+            echo "online=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "online=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Not online yet::Turn on GitHub Pages in Settings > Pages, with GitHub Actions as the source, then run this again."
+          fi
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.pages.outputs.online == 'true'
+        with:
+          path: dist
+
+  deploy:
+    name: Put it online
+    needs: build
+    if: needs.build.outputs.online == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
