@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { gameConfig } from '../src/game.config.ts';
-import { RULES, type Walker } from '../src/logic/throw.ts';
+import { placeOf, RULES, type Walker } from '../src/logic/throw.ts';
+import { headingTo, project, turnBetween } from '../src/logic/view.ts';
 import type { Progress } from '../src/logic/progress.ts';
 import type { PlayScene } from '../src/scenes/play-scene.ts';
 import { theme } from '../src/theme.ts';
@@ -20,8 +21,8 @@ export const game = {
   titleWords: words.howToPlay,
   /** What the end screen says about a score. */
   scoreWords: (score: number) => words.giggles(score),
-  /** Part of the monkey's waistcoat, in the primary colour, from its middle. */
-  primarySpot: { x: 22, y: RULES.player.y + 10 },
+  /** On the monkey's left sleeve, which is drawn in the primary colour. */
+  primarySpot: { x: 316, y: 714 },
   /** What the save holds after one round. */
   saved: (score: number): Progress => ({ bestScore: score, roundsPlayed: 1 }),
   primary: theme.colors.primary,
@@ -40,40 +41,56 @@ export const round = (page: Page) =>
 export const isPaused = (page: Page) =>
   page.evaluate(() => (window as unknown as TestWindow).__test.game.scene.isPaused('play'));
 
-/** Waits for the monkey to walk right as far as this, looking at every frame. */
-export const walkedPast = (page: Page, x: number) =>
-  page.waitForFunction(
-    (past) => (window as unknown as TestWindow).__test.game.scene.getScene('play').round.playerX > past,
-    x,
-  );
+/** Someone who stands still outside the cage, waiting to be thrown at. */
+const target: Walker = {
+  id: 10_001,
+  look: 0,
+  fancy: false,
+  lane: 0,
+  radius: RULES.lanes[0],
+  angle: 0.5,
+  speed: 0,
+  splat: null,
+  giggleMs: 0,
+};
+const start = { x: 0, z: 0, heading: 0 };
+const toy = { x: 0, z: 4 };
 
-/** Someone who stands still in the middle lane, waiting to be thrown at. */
-const target: Walker = { id: 10_001, look: 0, fancy: false, lane: 1, x: 700, speed: 0, splat: null, giggleMs: 0 };
-
-/** Where to tap to pick up the one thing there is, and to throw it at someone. */
-export const spots = {
-  item: { x: 260, y: RULES.items.y },
-  target: { x: target.x, y: RULES.lanes[target.lane]!.y },
-} as const;
-
-/** One thing to pick up and one person to throw it at, and nothing else. */
+/** One toy straight ahead, one person a little to the right, and nothing else. */
 export const setTheScene = (page: Page) =>
   page.evaluate(
-    ({ item, target }) => {
+    ({ start, toy, target }) => {
       const scene = (window as unknown as TestWindow).__test.game.scene.getScene('play');
       scene.round = {
         ...scene.round,
         score: 0,
+        player: start,
+        target: null,
         holding: null,
-        items: [{ id: 10_000, kind: 'pie', x: item.x }],
+        items: [{ id: 10_000, kind: 'robot', ...toy }],
         nextItemMs: 60_000,
         walkers: [target],
         nextWalkerMs: 60_000,
         thrown: [],
       };
     },
-    { item: spots.item, target },
+    { start, toy, target },
   );
+
+/** Where to tap for the toy, at the start of the scene. */
+export const toySpot = project(start, toy, 0.25)!;
+/** Where to tap for the person, from wherever the monkey is now. */
+export const personSpot = async (page: Page) => project((await round(page)).player, placeOf(target), 1)!;
+
+/** Presses the arrow keys until the person is straight ahead. */
+export async function turnToPerson(page: Page): Promise<void> {
+  for (let press = 0; press < 60; press += 1) {
+    const { player } = await round(page);
+    const off = turnBetween(player.heading, headingTo(player, placeOf(target)));
+    if (Math.abs(off) < 0.09) return;
+    await page.keyboard.press(off > 0 ? 'ArrowRight' : 'ArrowLeft', { delay: 25 });
+  }
+}
 
 /** Skips to the last moment of the round, with this score. */
 export const finishRound = (page: Page, score: number) =>
@@ -85,10 +102,18 @@ export const finishRound = (page: Page, score: number) =>
 /** Puts something in the air, one moment away from the first giggle. */
 export const earnPoint = (page: Page) =>
   page.evaluate(
-    ({ target, y }) => {
+    ({ target, start }) => {
       const scene = (window as unknown as TestWindow).__test.game.scene.getScene('play');
-      const pie = { id: 10_002, kind: 'pie' as const, x: target.x, y: y + 120, speedX: 0, speedY: -600 };
-      scene.round = { ...scene.round, score: 0, walkers: [target], nextWalkerMs: 60_000, thrown: [pie] };
+      const pie = { id: 10_002, kind: 'pie' as const, x: 0, z: target.radius - 2, heading: 0, gone: 9 };
+      const someone = { ...target, angle: 0 };
+      scene.round = {
+        ...scene.round,
+        score: 0,
+        player: start,
+        walkers: [someone],
+        nextWalkerMs: 60_000,
+        thrown: [pie],
+      };
     },
-    { target, y: spots.target.y },
+    { target, start },
   );

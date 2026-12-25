@@ -1,5 +1,6 @@
 import { words } from '../src/ui/words.ts';
-import { finishRound, game, isPaused, round, setTheScene, spots, walkedPast } from './game.ts';
+import { groundAt } from '../src/logic/view.ts';
+import { finishRound, game, isPaused, personSpot, round, setTheScene, toySpot, turnToPerson } from './game.ts';
 import { expect, named, openAndPlay, settled, test } from './site.ts';
 
 test('can be played with only a mouse', async ({ page, site }) => {
@@ -11,10 +12,19 @@ test('can be played with only a mouse', async ({ page, site }) => {
   await settled(page);
 
   await setTheScene(page);
-  await page.mouse.click(spots.item.x, spots.item.y);
-  await expect.poll(async () => (await round(page)).holding).toBe('pie');
+  await page.mouse.click(toySpot.x, toySpot.y);
+  await expect.poll(async () => (await round(page)).holding).toBe('robot');
   expect((await round(page)).items).toEqual([]);
-  await page.mouse.click(spots.target.x, spots.target.y);
+  // Drag to look around: the park moves with the mouse.
+  const before = (await round(page)).player.heading;
+  await page.mouse.move(700, 300);
+  await page.mouse.down();
+  await page.mouse.move(600, 300, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await round(page)).player.heading).toBeGreaterThan(before + 0.1);
+  expect((await round(page)).holding).toBe('robot');
+  const person = await personSpot(page);
+  await page.mouse.click(person.x, person.y);
   await expect(page.getByRole('img', { name: `${words.score}: 1` })).toBeVisible();
 
   await finishRound(page, game.winningScore);
@@ -32,14 +42,11 @@ test('can be played with only a keyboard', async ({ page, site }) => {
   await settled(page);
 
   await setTheScene(page);
-  await page.keyboard.down('ArrowLeft');
-  await expect.poll(async () => (await round(page)).holding).toBe('pie');
-  await page.keyboard.up('ArrowLeft');
-  // Walk until under the person, then throw straight up.
-  await page.keyboard.down('ArrowRight');
-  await walkedPast(page, spots.target.x - 45);
-  await page.keyboard.up('ArrowRight');
-  await page.keyboard.press('ArrowUp');
+  await page.keyboard.down('ArrowUp');
+  await expect.poll(async () => (await round(page)).holding).toBe('robot');
+  await page.keyboard.up('ArrowUp');
+  await turnToPerson(page);
+  await page.keyboard.press('Space');
   await expect(page.getByRole('img', { name: `${words.score}: 1` })).toBeVisible();
 
   // Pausing with a key held down must not leave the player running afterwards.
@@ -51,9 +58,9 @@ test('can be played with only a keyboard', async ({ page, site }) => {
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect.poll(() => isPaused(page)).toBe(false);
-  const { playerX } = await round(page);
+  const { player } = await round(page);
   await page.waitForTimeout(200);
-  expect((await round(page)).playerX).toBe(playerX);
+  expect((await round(page)).player).toEqual(player);
 
   await finishRound(page, game.losingScore);
   await expect(page.getByRole('heading', { name: words.lost })).toBeVisible();
@@ -109,10 +116,20 @@ test('keeps the whole game in view, undistorted, at any window size', async ({ p
     expect(Math.abs(score.y - (box.y + 24 * unit))).toBeLessThan(1.5);
 
     // The mouse still points at the right place in the game.
-    await page.mouse.click(box.x + 400 * unit, box.y + 600 * unit);
-    await expect.poll(async () => Math.abs((await round(page)).playerX - 400)).toBeLessThan(3);
-    await page.mouse.click(box.x + 900 * unit, box.y + 600 * unit);
-    await expect.poll(async () => Math.abs((await round(page)).playerX - 900)).toBeLessThan(3);
+    for (const [x, y] of [
+      [900, 520],
+      [330, 600],
+    ] as const) {
+      await setTheScene(page);
+      const place = groundAt((await round(page)).player, x, y)!;
+      await page.mouse.click(box.x + x * unit, box.y + y * unit);
+      await expect
+        .poll(async () => {
+          const { player } = await round(page);
+          return Math.hypot(player.x - place.x, player.z - place.z);
+        })
+        .toBeLessThan(0.05);
+    }
   }
 });
 
@@ -127,7 +144,8 @@ test.describe('on a Retina screen', () => {
       shown: canvas.getBoundingClientRect().width,
     }));
     expect(size).toEqual({ width: 2560, height: 1440, shown: 1280 });
-    await page.mouse.click(850, 600);
-    await expect.poll(async () => (await round(page)).playerX).toBeCloseTo(850, 0);
+    await setTheScene(page);
+    await page.mouse.click(toySpot.x, toySpot.y);
+    await expect.poll(async () => (await round(page)).holding).toBe('robot');
   });
 });

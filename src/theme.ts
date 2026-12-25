@@ -11,7 +11,7 @@ export const theme = {
     ink: '#33201a',
     /** Panels, and text on top of dark or coloured areas. */
     panel: '#fff8ea',
-    /** The main button on a screen, and the monkey's waistcoat. */
+    /** The main button on a screen, and the monkey's sleeves. */
     primary: '#b8400f',
     /** Start, carry on, correct. */
     go: '#12784f',
@@ -28,12 +28,15 @@ export const theme = {
     path: '#f1ddb0',
     leaf: '#3f8f52',
     bark: '#8d6245',
-    // The van and its cage.
+    hill: '#7cbf73',
+    air: '#bfe9f7',
+    // The cage, and the van it came in.
+    floor: '#dfb878',
     van: '#2f9fb0',
     vanDark: '#1d7482',
     bar: '#dfe8ea',
     glass: '#c9eef5',
-    straw: '#e9c46a',
+    straw: '#f3d489',
     // The monkey and the people.
     fur: '#7d4e33',
     furLight: '#f0c79c',

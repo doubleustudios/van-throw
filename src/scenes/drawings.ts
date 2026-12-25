@@ -1,11 +1,11 @@
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import { toPhaserColor } from '../kit/theme-css.ts';
-import { RULES, type ItemKind, type Walker } from '../logic/throw.ts';
+import type { ItemKind, Walker } from '../logic/throw.ts';
 import { theme } from '../theme.ts';
 
 /**
- * The pictures in the park, drawn with shapes. Each one is drawn around 0, 0
- * unless it says otherwise.
+ * The pictures of things and people, drawn with shapes around 0, 0. The scene
+ * makes them bigger or smaller by how far away they are.
  */
 type Pen = Phaser.GameObjects.Graphics;
 
@@ -14,51 +14,156 @@ export const color = Object.fromEntries(
   Object.entries(theme.colors).map(([name, value]) => [name, toPhaserColor(value)]),
 ) as Record<ColorName, number>;
 
-/** The colour of the drops that fly when something lands. */
+/** The colour of the splat that each thing makes. */
 export const splashColor: Record<ItemKind, number> = {
-  sock: color.rose,
-  jelly: color.jelly,
   pie: color.cream,
+  waterGun: color.water,
+  robot: color.rose,
+  truck: color.highlight,
+  tablet: color.sky,
+  jelly: color.jelly,
   balloon: color.water,
+  sock: color.rose,
 };
 
 export function drawItem(pen: Pen, kind: ItemKind): void {
   pen.clear();
-  if (kind === 'sock') {
-    drawSock(pen);
-  } else if (kind === 'jelly') {
-    // A wobbly dome on a plate.
+  ITEM[kind](pen);
+}
+
+const ITEM: Record<ItemKind, (pen: Pen) => void> = {
+  pie: drawPie,
+  waterGun: drawWaterGun,
+  robot: drawRobot,
+  truck: drawTruck,
+  tablet: drawTablet,
+  jelly: drawJelly,
+  balloon: drawBalloon,
+  sock: drawSock,
+};
+
+/** A box with a dark edge around it. */
+function box(pen: Pen, shade: number, x: number, y: number, width: number, height: number, radius = 5): void {
+  pen.fillStyle(color.ink);
+  pen.fillRoundedRect(x - 3, y - 3, width + 6, height + 6, radius + 2);
+  pen.fillStyle(shade);
+  pen.fillRoundedRect(x, y, width, height, radius);
+}
+
+/** A ball with a dark edge around it. */
+function ball(pen: Pen, shade: number, x: number, y: number, radius: number): void {
+  pen.fillStyle(color.ink);
+  pen.fillCircle(x, y, radius + 3);
+  pen.fillStyle(shade);
+  pen.fillCircle(x, y, radius);
+}
+
+function drawPie(pen: Pen): void {
+  pen.fillStyle(color.ink);
+  pen.fillEllipse(0, 11, 66, 25);
+  pen.fillStyle(color.crust);
+  pen.fillEllipse(0, 11, 59, 18);
+  pen.fillStyle(color.ink);
+  for (const [x, y, radius] of CREAM) pen.fillCircle(x, y, radius + 3);
+  pen.fillStyle(color.cream);
+  for (const [x, y, radius] of CREAM) pen.fillCircle(x, y, radius);
+  pen.fillStyle(color.cherry);
+  pen.fillCircle(0, -22, 7);
+}
+
+/** A water gun shaped like a banana, with its tank on top. */
+function drawWaterGun(pen: Pen): void {
+  box(pen, color.water, -14, -27, 24, 16, 7);
+  box(pen, color.cherry, 27, -13, 12, 9, 3);
+  box(pen, color.highlight, -20, 0, 13, 25, 5);
+  for (const [width, shade] of [
+    [24, color.ink],
+    [17, color.highlight],
+  ] as const) {
+    pen.lineStyle(width, shade);
+    pen.beginPath();
+    pen.arc(2, -34, 38, 0.75, Math.PI - 0.55);
+    pen.strokePath();
+  }
+  ball(pen, color.bark, -30, -14, 5);
+  pen.fillStyle(color.panel, 0.7);
+  pen.fillRoundedRect(-9, -23, 13, 4, 2);
+}
+
+/** A robot that is half truck: a grille for a tummy, and wheels for shoulders. */
+function drawRobot(pen: Pen): void {
+  box(pen, color.vanDark, -17, 14, 12, 16, 3);
+  box(pen, color.vanDark, 5, 14, 12, 16, 3);
+  box(pen, color.plum, -18, -10, 36, 25, 5);
+  pen.fillStyle(color.bar);
+  for (let y = -4; y <= 8; y += 6) pen.fillRoundedRect(-11, y, 22, 3, 1);
+  for (const side of [-1, 1]) {
+    ball(pen, color.bar, side * 25, -4, 7);
     pen.fillStyle(color.ink);
-    pen.fillEllipse(0, 18, 68, 15);
-    pen.fillRoundedRect(-26, -24, 52, 42, { tl: 24, tr: 24, bl: 6, br: 6 });
-    pen.fillStyle(color.cream);
-    pen.fillEllipse(0, 18, 61, 9);
-    pen.fillStyle(color.jelly);
-    pen.fillRoundedRect(-22.5, -20.5, 45, 35, { tl: 21, tr: 21, bl: 4, br: 4 });
-    pen.fillStyle(color.panel, 0.75);
-    pen.fillEllipse(-10, -7, 8, 14);
-  } else if (kind === 'pie') {
-    pen.fillStyle(color.ink);
-    pen.fillEllipse(0, 11, 66, 25);
-    pen.fillStyle(color.crust);
-    pen.fillEllipse(0, 11, 59, 18);
-    pen.fillStyle(color.ink);
-    for (const [x, y, radius] of CREAM) pen.fillCircle(x, y, radius + 3);
-    pen.fillStyle(color.cream);
-    for (const [x, y, radius] of CREAM) pen.fillCircle(x, y, radius);
-    pen.fillStyle(color.cherry);
-    pen.fillCircle(0, -22, 7);
-  } else {
-    pen.fillStyle(color.ink);
-    pen.fillCircle(0, 2, 25);
-    pen.fillTriangle(-9, -30, 9, -30, 0, -16);
-    pen.fillStyle(color.water);
-    pen.fillCircle(0, 2, 21.5);
-    pen.fillTriangle(-5, -27, 5, -27, 0, -17);
-    pen.fillStyle(color.panel, 0.7);
-    pen.fillEllipse(-8, -5, 9, 13);
+    pen.fillCircle(side * 25, -4, 3);
+    box(pen, color.plum, side * 25 - 4, 6, 8, 12, 3);
+  }
+  box(pen, color.van, -13, -31, 26, 18, 6);
+  pen.fillStyle(color.highlight);
+  pen.fillCircle(-6, -23, 4);
+  pen.fillCircle(6, -23, 4);
+  ball(pen, color.cherry, 0, -37, 3);
+}
+
+/** A little dump truck with its tipper full. */
+function drawTruck(pen: Pen): void {
+  ball(pen, color.bark, -18, -12, 9);
+  ball(pen, color.bark, -4, -12, 9);
+  pen.fillStyle(color.ink);
+  pen.fillPoints(corners([-37, -13], [10, -13], [5, 12], [-30, 12]), true);
+  pen.fillStyle(color.highlight);
+  pen.fillPoints(corners([-32, -9], [5, -9], [2, 9], [-27, 9]), true);
+  box(pen, color.cherry, 10, -14, 21, 24, 6);
+  box(pen, color.glass, 17, -9, 10, 9, 3);
+  box(pen, color.vanDark, -30, 10, 62, 6, 3);
+  for (const x of [-19, 19]) {
+    ball(pen, color.ink, x, 20, 8);
+    pen.fillStyle(color.bar);
+    pen.fillCircle(x, 20, 4);
   }
 }
+
+/** A tablet with a happy face on it. */
+function drawTablet(pen: Pen): void {
+  box(pen, color.bar, -31, -23, 62, 46, 8);
+  pen.fillStyle(color.sky);
+  pen.fillRoundedRect(-24, -17, 48, 34, 4);
+  pen.fillStyle(color.panel);
+  pen.fillCircle(-9, -5, 4);
+  pen.fillCircle(9, -5, 4);
+  pen.slice(0, 2, 10, 0, Math.PI);
+  pen.fillPath();
+}
+
+/** A wobbly dome on a plate. */
+function drawJelly(pen: Pen): void {
+  pen.fillStyle(color.ink);
+  pen.fillEllipse(0, 18, 68, 15);
+  pen.fillRoundedRect(-26, -24, 52, 42, { tl: 24, tr: 24, bl: 6, br: 6 });
+  pen.fillStyle(color.cream);
+  pen.fillEllipse(0, 18, 61, 9);
+  pen.fillStyle(color.jelly);
+  pen.fillRoundedRect(-22.5, -20.5, 45, 35, { tl: 21, tr: 21, bl: 4, br: 4 });
+  pen.fillStyle(color.panel, 0.75);
+  pen.fillEllipse(-10, -7, 8, 14);
+}
+
+function drawBalloon(pen: Pen): void {
+  pen.fillStyle(color.ink);
+  pen.fillTriangle(-9, -30, 9, -30, 0, -16);
+  ball(pen, color.water, 0, 2, 22);
+  pen.fillStyle(color.water);
+  pen.fillTriangle(-5, -27, 5, -27, 0, -17);
+  pen.fillStyle(color.panel, 0.7);
+  pen.fillEllipse(-8, -5, 9, 13);
+}
+
+const corners = (...points: [number, number][]) => points.map(([x, y]) => new Phaser.Math.Vector2(x, y));
 
 /** A stripy sock, hanging down with its toe to the right. */
 function drawSock(pen: Pen): void {
@@ -99,9 +204,8 @@ const LOOK: readonly Look[] = [
 ];
 
 /** A little person: strolling, or giggling with something splatted on them. */
-export function drawWalker(pen: Pen, { look, fancy, splat, speed }: Walker): void {
+export function drawWalker(pen: Pen, { look, fancy, splat }: Walker, facing: number): void {
   const { skin, hair, top, head } = LOOK[look % LOOK.length]!;
-  const facing = Math.sign(speed) || 1;
   pen.clear();
 
   pen.fillStyle(color.ink, 0.18);
@@ -211,15 +315,10 @@ function drawTopHat(pen: Pen): void {
   pen.fillRect(-23, -62, 46, 9);
 }
 
+/** These stay on the head they land on, like a silly hat. */
+const WORN: readonly ItemKind[] = ['waterGun', 'robot', 'truck', 'tablet', 'sock'];
+
 function drawSplat(pen: Pen, splat: ItemKind): void {
-  if (splat === 'sock') {
-    // Worn as a hat.
-    pen.save();
-    pen.translateCanvas(2, -62);
-    drawSock(pen);
-    pen.restore();
-    return;
-  }
   const paint = splashColor[splat];
   pen.fillStyle(paint);
   if (splat === 'pie') {
@@ -241,115 +340,84 @@ function drawSplat(pen: Pen, splat: ItemKind): void {
   ] as const) {
     pen.fillRoundedRect(x - 5, -54, 10, length, 5);
   }
-  if (splat === 'balloon') {
+  if (paint === color.water) {
     pen.fillStyle(paint, 0.75);
     pen.fillEllipse(0, 58, 88, 16);
   }
+  if (WORN.includes(splat)) {
+    pen.save();
+    pen.translateCanvas(0, -78);
+    pen.scaleCanvas(0.85, 0.85);
+    ITEM[splat](pen);
+    pen.restore();
+  }
 }
 
-/** The monkey, with its feet 60 below the middle. */
-export function drawMonkey(pen: Pen, armsUp: boolean): void {
+/** The monkey's own arms, at the bottom of the screen, drawn in place. */
+export function drawArms(pen: Pen, holding: boolean): void {
   pen.clear();
-  // Tail.
-  pen.lineStyle(9, color.fur);
-  pen.beginPath();
-  pen.arc(-48, 26, 20, 0.4, Math.PI * 1.45);
-  pen.strokePath();
-  pen.lineBetween(-30, 34, -14, 42);
-  // Arms: up to hold something, or down by the sides.
-  const hand = armsUp ? { x: 27, y: -88 } : { x: 45, y: 30 };
-  pen.lineStyle(14, color.fur);
   for (const side of [-1, 1]) {
-    const elbow = { x: side * 45, y: armsUp ? -28 : 8 };
-    pen.lineBetween(side * 26, 0, elbow.x, elbow.y);
-    pen.lineBetween(elbow.x, elbow.y, side * hand.x, hand.y);
+    const hand = holding ? { x: 640 + side * 108, y: 668 } : { x: 640 + side * 262, y: 668 };
+    const elbow = { x: 640 + side * 440, y: 830 };
+    const cuff = { x: hand.x + (elbow.x - hand.x) * 0.14, y: hand.y + (elbow.y - hand.y) * 0.14 };
+    pen.lineStyle(104, color.ink);
+    pen.lineBetween(cuff.x, cuff.y, elbow.x, elbow.y);
+    pen.lineStyle(92, color.primary);
+    pen.lineBetween(cuff.x, cuff.y, elbow.x, elbow.y);
+    ball(pen, color.fur, hand.x + side * 12, hand.y + 8, 46);
+    for (const [x, y] of [
+      [-34, -22],
+      [-12, -42],
+      [16, -40],
+    ] as const) {
+      ball(pen, color.fur, hand.x + side * x * -1, hand.y + y, 17);
+    }
     pen.fillStyle(color.fur);
-    pen.fillCircle(elbow.x, elbow.y, 7);
+    pen.fillCircle(hand.x + side * 12, hand.y + 4, 40);
     pen.fillStyle(color.furLight);
-    pen.fillCircle(side * hand.x, hand.y, 9);
+    pen.fillEllipse(hand.x + side * 8, hand.y + 4, 46, 38);
   }
-  // Legs, body and waistcoat.
-  pen.fillStyle(color.fur);
-  pen.fillEllipse(-20, 52, 34, 18);
-  pen.fillEllipse(20, 52, 34, 18);
-  pen.fillRoundedRect(-33, -14, 66, 68, 28);
-  pen.fillStyle(color.primary);
-  pen.fillRoundedRect(-33, -10, 66, 50, 20);
-  pen.fillStyle(color.furLight);
-  pen.fillEllipse(0, 18, 22, 50);
-  // Head.
-  pen.fillStyle(color.fur);
-  pen.fillCircle(-38, -44, 15);
-  pen.fillCircle(38, -44, 15);
-  pen.fillCircle(0, -46, 36);
-  pen.fillTriangle(-9, -78, 9, -78, 4, -92);
-  pen.fillStyle(color.furLight);
-  pen.fillCircle(-38, -44, 8);
-  pen.fillCircle(38, -44, 8);
-  pen.fillCircle(-11, -50, 16);
-  pen.fillCircle(11, -50, 16);
-  pen.fillEllipse(0, -31, 56, 32);
+}
+
+/** A tree, 4 metres tall at 100 for a metre, standing on 0, 0. */
+export function drawTree(pen: Pen, kind: number): void {
+  box(pen, color.bark, -20, -150, 40, 150, 8);
+  const leaf = kind % 3 === 0 ? color.grassDark : color.leaf;
+  const puffs = [
+    [-70, -190, 72],
+    [70, -190, 72],
+    [0, -280, 92],
+    [0, -190, 80],
+  ] as const;
   pen.fillStyle(color.ink);
-  pen.fillCircle(-11, -49, 5);
-  pen.fillCircle(11, -49, 5);
-  pen.slice(0, -33, 16, 0.1, Math.PI - 0.1);
-  pen.fillPath();
+  for (const [x, y, radius] of puffs) pen.fillCircle(x, y, radius + 6);
+  pen.fillStyle(leaf);
+  for (const [x, y, radius] of puffs) pen.fillCircle(x, y, radius);
 }
 
-/** Everything behind the people. Drawn in place. */
-export function drawPark(pen: Pen): void {
-  // Tufts of grass in fixed places, so the park is the same every time.
-  pen.fillStyle(color.grassDark);
-  for (let index = 0; index < 40; index += 1) {
-    const x = (index * 397) % RULES.width;
-    const y = 120 + ((index * 233) % 330);
-    pen.fillTriangle(x - 9, y, x - 3, y, x - 8, y - 13);
-    pen.fillTriangle(x - 3, y, x + 4, y, x + 1, y - 17);
-    pen.fillTriangle(x + 3, y, x + 9, y, x + 10, y - 12);
-  }
-  for (const { y, scale } of RULES.lanes) {
-    pen.fillStyle(color.path);
-    pen.fillRect(0, y + 30 * scale, RULES.width, 42 * scale);
-  }
-  pen.fillStyle(color.leaf);
-  pen.fillRect(0, 0, RULES.width, 84);
-  for (let x = 20; x < RULES.width + 40; x += 62) pen.fillCircle(x, 82 + ((x * 7) % 5) * 3, 38);
-}
-
-/** The cage on the back of the van. Drawn in place, behind the monkey. */
+/** The van that brought the monkey, at 100 for a metre, standing on 0, 0. */
 export function drawVan(pen: Pen): void {
-  const { cageTop } = RULES;
-  const floor = 652;
-  pen.fillStyle(color.ink, 0.2);
-  pen.fillEllipse(640, 706, 1260, 30);
-  // Inside the cage.
-  pen.fillStyle(color.ink, 0.32);
-  pen.fillRect(36, cageTop, 968, floor - cageTop);
-  pen.fillStyle(color.bar);
-  for (let x = 44; x <= 992; x += 79) pen.fillRoundedRect(x - 5, cageTop, 10, floor - cageTop, 4);
-  pen.fillStyle(color.vanDark);
-  pen.fillRoundedRect(24, cageTop - 4, 992, 20, 10);
-  // Straw to stand on.
-  pen.fillStyle(color.straw);
-  pen.fillRoundedRect(36, floor - 14, 968, 20, 10);
-  // The cab, facing right.
-  pen.fillStyle(color.van);
-  pen.fillRoundedRect(1004, cageTop + 8, 232, 214, { tl: 18, tr: 74, bl: 0, br: 20 });
-  pen.fillStyle(color.glass);
-  pen.fillRoundedRect(1060, cageTop + 36, 138, 78, { tl: 14, tr: 52, bl: 14, br: 14 });
-  pen.fillStyle(color.vanDark);
-  pen.fillRoundedRect(1062, cageTop + 136, 40, 10, 5);
-  pen.fillStyle(color.highlight);
-  pen.fillEllipse(1224, cageTop + 144, 26, 36);
-  // The bed, the bumper and the wheels.
-  pen.fillStyle(color.van);
-  pen.fillRoundedRect(24, floor, 1212, 32, 12);
-  pen.fillStyle(color.panel);
-  pen.fillRoundedRect(1196, floor + 8, 62, 18, 9);
-  for (const x of [190, 800, 1120]) {
-    pen.fillStyle(color.ink);
-    pen.fillCircle(x, 684, 34);
+  box(pen, color.van, -260, -250, 370, 210, 30);
+  box(pen, color.van, 80, -170, 170, 130, 40);
+  box(pen, color.glass, 120, -150, 90, 56, 18);
+  box(pen, color.panel, -262, -76, 512, 18, 6);
+  ball(pen, color.highlight, 240, -100, 12);
+  // A monkey's face on its side.
+  ball(pen, color.fur, -128, -160, 20);
+  ball(pen, color.fur, -22, -160, 20);
+  ball(pen, color.fur, -75, -165, 48);
+  pen.fillStyle(color.furLight);
+  pen.fillEllipse(-75, -145, 72, 42);
+  pen.fillCircle(-90, -172, 20);
+  pen.fillCircle(-60, -172, 20);
+  pen.fillStyle(color.ink);
+  pen.fillCircle(-88, -172, 6);
+  pen.fillCircle(-62, -172, 6);
+  pen.slice(-75, -148, 18, 0, Math.PI);
+  pen.fillPath();
+  for (const x of [-170, 160]) {
+    ball(pen, color.ink, x, -40, 40);
     pen.fillStyle(color.bar);
-    pen.fillCircle(x, 684, 15);
+    pen.fillCircle(x, -40, 18);
   }
 }

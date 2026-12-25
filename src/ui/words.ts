@@ -1,9 +1,9 @@
 /** Every word this game shows, apart from its title and the shared kit's. */
 export const words = {
-  howToPlay: 'You are a cheeky monkey in a van. Throw silly things and make people giggle!',
+  howToPlay: 'You are a cheeky monkey! Throw silly toys and make people giggle.',
   goal: (giggles: number) => `Get ${giggles} giggles to win.`,
-  tapping: 'Tap or click a thing in the cage to grab it. Then tap a person to throw it!',
-  keys: 'With keys: press left and right to walk and grab, and up to throw.',
+  tapping: 'Tap a toy to grab it, then tap a person to throw it. Drag to look around.',
+  keys: 'Or use the arrow keys to run and turn, and Space to throw.',
   best: (score: number) => `Most giggles: ${score}`,
   notKept: 'Your best score can’t be kept on this device today, but you can still play.',
   play: 'Play',

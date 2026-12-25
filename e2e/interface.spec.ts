@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { createServer } from 'vite';
 import { words } from '../src/ui/words.ts';
-import { finishRound, game, isPaused, round } from './game.ts';
+import { finishRound, game, isPaused } from './game.ts';
 import { expect, named, openAndPlay, settled, test } from './site.ts';
 
 /** The colour on screen at a point, as #rrggbb. */
@@ -28,10 +28,7 @@ test('one change to the primary colour changes the menus and the game', async ({
   });
   await openAndPlay(page, site);
   await expect
-    .poll(async () => {
-      const { playerX } = await round(page);
-      return colorAt(page, Math.round(playerX + game.primarySpot.x), game.primarySpot.y);
-    })
+    .poll(() => colorAt(page, game.primarySpot.x, game.primarySpot.y))
     .toBe(changed);
   await finishRound(page, game.losingScore);
   await expect(named(page, words.bonus)).toHaveCSS('background-color', 'rgb(160, 48, 127)');

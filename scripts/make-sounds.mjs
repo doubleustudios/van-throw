@@ -7,6 +7,8 @@ const folder = new URL('../src/assets/sounds/', import.meta.url);
 
 /** One soft, bell-like note. Times are in seconds. */
 const note = (at, hz, length, volume = 0.5, slideTo = hz) => ({ at, hz, length, volume, slideTo });
+/** A wet splat: soft noise that gets duller, the same every time it is made. */
+const splat = (at, length, volume) => ({ at, length, volume, wet: true });
 
 const sounds = {
   tap: [note(0, 520, 0.07, 0.45, 380)],
@@ -22,10 +24,11 @@ const sounds = {
   throw: [note(0, 260, 0.2, 0.4, 900)],
   // A splat, then "hee hee hee".
   giggle: [
-    note(0, 330, 0.13, 0.6, 70),
-    note(0.1, 880, 0.08, 0.35, 760),
-    note(0.2, 990, 0.08, 0.35, 850),
-    note(0.3, 1100, 0.12, 0.35, 900),
+    splat(0, 0.22, 1.3),
+    note(0, 300, 0.14, 0.6, 60),
+    note(0.2, 880, 0.08, 0.35, 760),
+    note(0.3, 990, 0.08, 0.35, 850),
+    note(0.4, 1100, 0.12, 0.35, 900),
   ],
   'try-again': [note(0, 494, 0.24, 0.45), note(0.2, 392, 0.45, 0.45)],
 };
@@ -33,7 +36,18 @@ const sounds = {
 function render(notes) {
   const seconds = Math.max(...notes.map(({ at, length }) => at + length)) + 0.02;
   const samples = new Float64Array(Math.ceil(seconds * RATE));
-  for (const { at, hz, length, volume, slideTo } of notes) {
+  for (const { at, hz, length, volume, slideTo, wet } of notes) {
+    if (wet) {
+      let random = 7;
+      let soft = 0;
+      for (let index = 0; index < length * RATE; index += 1) {
+        const done = index / (length * RATE);
+        random = (random * 16807) % 2147483647;
+        soft += ((random / 2147483647) * 2 - 1 - soft) * (0.5 - 0.44 * done);
+        samples[Math.floor(at * RATE) + index] += soft * (1 - done) ** 2 * volume * 0.7;
+      }
+      continue;
+    }
     let phase = 0;
     for (let index = 0; index < length * RATE; index += 1) {
       const done = index / (length * RATE);

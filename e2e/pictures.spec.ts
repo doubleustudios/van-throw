@@ -12,8 +12,7 @@ test('pictures of every screen', async ({ page, site }) => {
   await openAndPlay(page, site);
   await page.waitForTimeout(2500);
   await earnPoint(page);
-  await page.mouse.click(520, 600);
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(350);
   await picture('2-playing');
   await named(page, words.pause).click();
   await page.waitForTimeout(400);
