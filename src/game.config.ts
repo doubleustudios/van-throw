@@ -4,9 +4,9 @@
  */
 export const gameConfig = {
   /** Lowercase words joined by hyphens. Must be different for every game. */
-  id: 'star-catcher',
+  id: 'van-throw',
   /** Shown on the title screen, the browser tab and the iPad Home Screen. */
-  title: 'Star Catcher',
+  title: 'Van Throw',
   /** Game coordinates. These never change with the size of the screen. */
   width: 1280,
   height: 720,
