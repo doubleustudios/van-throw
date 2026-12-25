@@ -1,4 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#1b2260"/>
-  <path d="m256 92 48 104 114 14-84 78 22 112-100-56-100 56 22-112-84-78 114-14Z" fill="#ffc53d" stroke="#ffc53d" stroke-width="26" stroke-linejoin="round"/>
+  <rect width="512" height="512" fill="#2f9fb0"/>
+  <g fill="#7d4e33">
+    <circle cx="116" cy="270" r="50"/>
+    <circle cx="396" cy="270" r="50"/>
+    <circle cx="256" cy="262" r="136"/>
+  </g>
+  <circle cx="116" cy="270" r="28" fill="#f0c79c"/>
+  <circle cx="396" cy="270" r="28" fill="#f0c79c"/>
+  <g fill="#f0c79c">
+    <circle cx="212" cy="246" r="56"/>
+    <circle cx="300" cy="246" r="56"/>
+    <ellipse cx="256" cy="322" rx="108" ry="74"/>
+  </g>
+  <circle cx="218" cy="248" r="17" fill="#33201a"/>
+  <circle cx="294" cy="248" r="17" fill="#33201a"/>
+  <path d="M192 312h128a64 56 0 0 1-128 0Z" fill="#33201a"/>
+  <path d="M168 134c36 34 132 42 184-22 8-10 22-4 20 10-10 70-150 104-214 38-14-14-4-38 10-26Z" fill="#ffc933" stroke="#33201a" stroke-width="10" stroke-linejoin="round"/>
 </svg>

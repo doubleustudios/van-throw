@@ -14,10 +14,17 @@
   text-align: center;
 }
 
-.title-screen > .icon {
-  margin-bottom: -10px;
+.title-screen .name {
+  gap: 32px;
+}
+
+.title-screen .name .icon {
   color: var(--color-highlight);
-  font-size: calc(var(--font-size-title) * 1.25);
+  font-size: calc(var(--font-size-title) * 1.15);
+}
+
+.title-screen > p {
+  max-width: 1080px;
 }
 
 .title-screen .button-go {

@@ -1,4 +1,4 @@
-// Makes the starter's four sound effects from plain maths, so nobody else's
+// Makes the game's sound effects from plain maths, so nobody else's
 // recordings are in the game. Run it again after a change: npm run sounds
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -17,6 +17,15 @@ const sounds = {
     note(0.26, 784, 0.18),
     note(0.39, 1047, 0.6, 0.5),
     note(0.39, 784, 0.6, 0.25),
+  ],
+  'pick-up': [note(0, 420, 0.12, 0.4, 760)],
+  throw: [note(0, 260, 0.2, 0.4, 900)],
+  // A splat, then "hee hee hee".
+  giggle: [
+    note(0, 330, 0.13, 0.6, 70),
+    note(0.1, 880, 0.08, 0.35, 760),
+    note(0.2, 990, 0.08, 0.35, 850),
+    note(0.3, 1100, 0.12, 0.35, 900),
   ],
   'try-again': [note(0, 494, 0.24, 0.45), note(0.2, 392, 0.45, 0.45)],
 };

@@ -1,5 +1,5 @@
 import { words } from '../src/ui/words.ts';
-import { finishRound, game } from './game.ts';
+import { earnPoint, finishRound, game } from './game.ts';
 import { expect, named, openAndPlay, settled, test } from './site.ts';
 
 // Not a check: pictures of every screen, to look at in test-results/pictures.
@@ -10,8 +10,10 @@ test('pictures of every screen', async ({ page, site }) => {
   await expect(named(page, words.play)).toBeVisible();
   await picture('1-title');
   await openAndPlay(page, site);
-  await page.mouse.move(500, 500);
-  await page.waitForTimeout(4000);
+  await page.waitForTimeout(2500);
+  await earnPoint(page);
+  await page.mouse.click(520, 600);
+  await page.waitForTimeout(500);
   await picture('2-playing');
   await named(page, words.pause).click();
   await page.waitForTimeout(400);

@@ -16,6 +16,10 @@ const PATHS = {
   heart: '<path d="M12 20C5 15.2 3 11.8 3 8.800A4.8 4.8 0 0 1 12 6.600a4.8 4.8 0 0 1 9 2.200c0 3-2 6.4-9 11.200Z" fill="currentColor"/>',
   coin: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5" fill="currentColor"/>',
   fish: '<path d="M2.5 12c2.6-4.4 6-6.2 9.4-6.2 2.6 0 4.7 1.4 6 3.4L22 6v12l-4.1-3.2c-1.3 2-3.4 3.4-6 3.4-3.4 0-6.8-1.8-9.4-6.200Z" fill="currentColor"/>',
+  smile:
+    '<circle cx="12" cy="12" r="9.2"/><path d="M6.600 9.800c.7-1.500 2.300-1.500 3 0M14.400 9.800c.7-1.500 2.300-1.500 3 0"/><path d="M6.800 13.200h10.400a5.2 5.2 0 0 1-10.400 0Z" fill="currentColor"/>',
+  monkey:
+    '<circle cx="3.900" cy="11" r="2.400"/><circle cx="20.100" cy="11" r="2.400"/><path d="M6 11a6 6.500 0 0 1 12 0c1 1.200 1.500 2.500 1.500 3.800 0 3.400-3.400 5.700-7.500 5.700s-7.500-2.300-7.500-5.700c0-1.300.5-2.600 1.500-3.800Z"/><path d="M9.500 10.300v.8M14.500 10.300v.8" stroke-width="2.800"/><path d="M8.200 15.200h7.600a3.800 3 0 0 1-7.600 0Z" fill="currentColor"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;

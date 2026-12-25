@@ -2,7 +2,7 @@ import { gameConfig } from './game.config.ts';
 import { createKit } from './kit/kit.ts';
 import { keepOffline } from './kit/offline.ts';
 import { createPhaserGame } from './kit/phaser-game.ts';
-import { hasWon, RULES } from './logic/catch.ts';
+import { hasWon, RULES } from './logic/throw.ts';
 import { addRound, progressSave, raiseBest } from './logic/progress.ts';
 import { PlayScene, type PlayEvents } from './scenes/play-scene.ts';
 import { sounds } from './sounds.ts';
@@ -73,16 +73,18 @@ function showPlay(): void {
       });
     });
     const events: PlayEvents = {
-      onCatch: (score) => {
+      onPickUp: () => sound.play('pickUp'),
+      onThrow: () => sound.play('throw'),
+      onGiggle: (score) => {
         screen.setScore(score);
-        sound.play('collect');
+        sound.play('giggle');
       },
       onTime: screen.setTime,
       onOver: showEnd,
     };
     playing = true;
     game!.scene.start(PLAY, events);
-    // The first star waits until the screen can be seen, and for as long as
+    // Nobody walks until the screen can be seen, and for as long as
     // anything else, such as an iPad held upright, is holding the game.
     game!.scene.pause(PLAY);
     const letGo = kit.hold.take();

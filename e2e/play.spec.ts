@@ -1,5 +1,5 @@
 import { words } from '../src/ui/words.ts';
-import { earnPoint, finishRound, game, isPaused, round } from './game.ts';
+import { finishRound, game, isPaused, round, setTheScene, spots, walkedPast } from './game.ts';
 import { expect, named, openAndPlay, settled, test } from './site.ts';
 
 test('can be played with only a mouse', async ({ page, site }) => {
@@ -10,9 +10,11 @@ test('can be played with only a mouse', async ({ page, site }) => {
   await expect(named(page, words.pause)).toBeVisible();
   await settled(page);
 
-  await page.mouse.move(300, 500);
-  await expect.poll(async () => (await round(page)).playerX).toBeCloseTo(300, 0);
-  await earnPoint(page);
+  await setTheScene(page);
+  await page.mouse.click(spots.item.x, spots.item.y);
+  await expect.poll(async () => (await round(page)).holding).toBe('pie');
+  expect((await round(page)).items).toEqual([]);
+  await page.mouse.click(spots.target.x, spots.target.y);
   await expect(page.getByRole('img', { name: `${words.score}: 1` })).toBeVisible();
 
   await finishRound(page, game.winningScore);
@@ -29,10 +31,15 @@ test('can be played with only a keyboard', async ({ page, site }) => {
   await expect(named(page, words.pause)).toBeVisible();
   await settled(page);
 
+  await setTheScene(page);
   await page.keyboard.down('ArrowLeft');
-  await expect.poll(async () => (await round(page)).playerX).toBeLessThan(200);
+  await expect.poll(async () => (await round(page)).holding).toBe('pie');
   await page.keyboard.up('ArrowLeft');
-  await earnPoint(page);
+  // Walk until under the person, then throw straight up.
+  await page.keyboard.down('ArrowRight');
+  await walkedPast(page, spots.target.x - 45);
+  await page.keyboard.up('ArrowRight');
+  await page.keyboard.press('ArrowUp');
   await expect(page.getByRole('img', { name: `${words.score}: 1` })).toBeVisible();
 
   // Pausing with a key held down must not leave the player running afterwards.
@@ -102,9 +109,9 @@ test('keeps the whole game in view, undistorted, at any window size', async ({ p
     expect(Math.abs(score.y - (box.y + 24 * unit))).toBeLessThan(1.5);
 
     // The mouse still points at the right place in the game.
-    await page.mouse.move(box.x + 400 * unit, box.y + 500 * unit);
+    await page.mouse.click(box.x + 400 * unit, box.y + 600 * unit);
     await expect.poll(async () => Math.abs((await round(page)).playerX - 400)).toBeLessThan(3);
-    await page.mouse.move(box.x + 900 * unit, box.y + 500 * unit);
+    await page.mouse.click(box.x + 900 * unit, box.y + 600 * unit);
     await expect.poll(async () => Math.abs((await round(page)).playerX - 900)).toBeLessThan(3);
   }
 });
@@ -120,7 +127,7 @@ test.describe('on a Retina screen', () => {
       shown: canvas.getBoundingClientRect().width,
     }));
     expect(size).toEqual({ width: 2560, height: 1440, shown: 1280 });
-    await page.mouse.move(1000, 400);
-    await expect.poll(async () => (await round(page)).playerX).toBeCloseTo(1000, 0);
+    await page.mouse.click(850, 600);
+    await expect.poll(async () => (await round(page)).playerX).toBeCloseTo(850, 0);
   });
 });
