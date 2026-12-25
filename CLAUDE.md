@@ -57,7 +57,7 @@ Where Phaser's guides and this file differ, follow this file. Two places where t
 npm run typecheck && npm test && npm run build
 ```
 
-`npm run e2e` plays the built game in real browsers, and runs on every pull request with pictures of every screen. What those tests know about this game is in `e2e/game.ts`, and how it is played is in `e2e/play.spec.ts` and `e2e/ipad.spec.ts`; change them when the rules or controls change. The others check the shared parts and rarely change.
+`npm run e2e` plays the built game in real browsers, and takes pictures of every screen. Run it on your own computer before a pull request: GitHub only checks the types, unit tests and build by itself, because its machines have no graphics chip and are slow at 3D. Someone can still start it there with the Run workflow button on Checks, under Actions. What those tests know about this game is in `e2e/game.ts`, and how it is played is in `e2e/play.spec.ts` and `e2e/ipad.spec.ts`; change them when the rules or controls change. The others check the shared parts and rarely change.
 
 ## Words for children
 

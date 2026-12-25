@@ -97,7 +97,6 @@ export class PlayScene extends Phaser.Scene {
 
   override update(_time: number, delta: number): void {
     // A slow moment, such as another tab, must not make people jump.
-    this.park.keepUp(delta);
     const ms = Math.min(delta, 50);
     const step = stepRound(this.round, this.readMove(), ms);
     this.round = step.round;

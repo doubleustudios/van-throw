@@ -39,8 +39,10 @@ export class Workshop {
 
   ball(shade: number, x: number, y: number, z: number, wide: number, tall = wide, deep = wide): Mesh {
     const radius = 0.5;
+    // Small things need fewer sides to look round.
+    const sides = Math.max(wide, tall, deep) < 0.07 ? 8 : 14;
     return this.world
-      .addSphere(x, y, z, radius, undefined, undefined, 14)
+      .addSphere(x, y, z, radius, undefined, undefined, sides)
       .setScale(wide / radius, tall / radius, deep / radius)
       .setTint(shade);
   }

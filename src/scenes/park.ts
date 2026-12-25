@@ -29,6 +29,8 @@ const DETAIL = [
 ] as const;
 /** An iPad saving its battery takes 33 for each frame, which is fine. Longer is too slow. */
 const SLOW_MS = 37;
+/** Slower than this goes straight to the simplest picture. */
+const VERY_SLOW_MS = 80;
 /** Kept from one round to the next, as the device stays the same. */
 let detail = 0;
 
@@ -51,7 +53,6 @@ export class Park extends Phaser.Scene {
   private drops = new Map<number, Phaser.GameObjects.ParticleEmitter3D>();
   private puddles: Mesh[] = [];
   private inUse = false;
-  private warmUps = 0;
   private swayMs = 0;
   private frames: number[] = [];
 
@@ -84,8 +85,10 @@ export class Park extends Phaser.Scene {
   }
 
   override update(): void {
-    // Drawn a few times behind the title, then not again until it is played in.
-    if (!this.inUse && ++this.warmUps === 3) this.scene.setVisible(false);
+    // Drawn behind the title until it is as sharp as this device can manage, then
+    // not again until it is played in.
+    const isSettled = this.keepUp(this.game.loop.rawDelta);
+    if (!this.inUse && isSettled) this.scene.setVisible(false);
   }
 
   /** Shows the park for a round. */
@@ -146,16 +149,25 @@ export class Park extends Phaser.Scene {
     else this.world.clearShadows();
   }
 
-  /** Smooth matters more than sharp: a device that cannot keep up gets a simpler picture. */
-  keepUp(ms: number): void {
-    // One very long frame is another tab or the game starting, not a slow device.
-    this.frames.push(Math.min(ms, 250));
-    if (this.frames.length < 30) return;
-    const usual = this.frames.sort((one, two) => one - two)[15]!;
+  /**
+   * Smooth matters more than sharp: a device that cannot keep up gets a simpler
+   * picture. Says whether it has watched for long enough and is happy. `ms` must
+   * be the real time, as the one Phaser gives to scenes leaves long frames out.
+   */
+  private keepUp(ms: number): boolean {
+    this.frames.push(ms);
+    const { length } = this.frames;
+    const watched = this.frames.reduce((sum, frame) => sum + frame, 0);
+    // A very slow device is not left waiting for all 30.
+    if (length < 30 && (length < 5 || watched < 1000)) return false;
+    // The middle one, so that a single long frame, such as another tab, does not count.
+    const usual = this.frames.sort((one, two) => one - two)[length >> 1]!;
     this.frames = [];
-    if (usual <= SLOW_MS || detail === DETAIL.length - 1) return;
-    detail += 1;
+    const simplest = DETAIL.length - 1;
+    if (usual <= SLOW_MS || detail === simplest) return true;
+    detail = usual > VERY_SLOW_MS ? simplest : detail + 1;
     this.fit();
+    return false;
   }
 
   /** Looks through the monkey's eyes. */

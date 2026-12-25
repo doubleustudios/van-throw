@@ -88,7 +88,7 @@ export class Monkey {
         this.hands.y + 0.055 + scoop * GRAB.y + Math.abs(sway) * bob * 0.02,
         -0.82,
       );
-      this.toy.setRotation(0.12, 0.22, wobble * 0.07);
+      this.toy.setRotation(-0.12, Math.PI + 0.22, wobble * 0.07);
       this.toy.setScale(0.36 * (1 + wobble * 0.02), 0.36 * (1 - wobble * 0.03), 0.36);
     }
     stand(this.body, eyes, VIEW.eye, eyes.heading);
