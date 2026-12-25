@@ -1,6 +1,6 @@
 # Van Throw
 
-A cheeky monkey in a van throws silly things at the people outside and makes them giggle.
+You are a cheeky monkey in a big cage. Run around, grab silly toys, and throw them at the people outside to make them giggle.
 
 Made from the W Studios game starter with [Phaser 4.3](https://phaser.io), TypeScript and Vite.
 

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { words } from '../src/ui/words.ts';
-import { finishRound, game, isPaused, round, setTheScene, spots } from './game.ts';
+import { finishRound, game, isPaused, personSpot, round, setTheScene, toySpot } from './game.ts';
 import { expect, named, settled, test } from './site.ts';
 
 const turn = async (page: Page) => {
@@ -18,9 +18,9 @@ test('can be played with only touch', async ({ page, site }) => {
   const unit = box.width / 1280;
   const tap = ({ x, y }: { x: number; y: number }) => page.touchscreen.tap(box.x + x * unit, box.y + y * unit);
   await setTheScene(page);
-  await tap(spots.item);
-  await expect.poll(async () => (await round(page)).holding).toBe('pie');
-  await tap(spots.target);
+  await tap(toySpot);
+  await expect.poll(async () => (await round(page)).holding).toBe('robot');
+  await tap(await personSpot(page));
   await expect(page.getByRole('img', { name: `${words.score}: 1` })).toBeVisible();
 
   await named(page, words.pause).tap();

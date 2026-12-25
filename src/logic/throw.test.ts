@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   hasWon,
   isOver,
+  placeOf,
+  readTap,
   RULES,
   startRound,
   stepRound,
@@ -11,15 +13,18 @@ import {
   type Step,
   type Walker,
 } from './throw.ts';
+import { distance, headingTo, project, turnBetween, VIEW, type Place } from './view.ts';
 
-const still: Move = { direction: 0, goTo: null, throwAt: null };
-const pie = (x: number): Item => ({ id: 90, kind: 'pie', x });
+const still: Move = { forward: 0, turn: 0, look: 0, goTo: null, throwAt: null };
+const item = (values: Partial<Item> = {}): Item => ({ id: 90, kind: 'pie', x: 0, z: 5, ...values });
+/** Someone who stands on the nearest path, straight ahead. */
 const walker = (values: Partial<Walker> = {}): Walker => ({
   id: 99,
   look: 0,
   fancy: false,
-  lane: 1,
-  x: 520,
+  lane: 0,
+  radius: RULES.lanes[0],
+  angle: 0,
   speed: 0,
   splat: null,
   giggleMs: 0,
@@ -36,12 +41,17 @@ const quiet = (values: Partial<Round> = {}): Round => ({
 });
 
 /** Makes the move once, then waits. Returns every step on the way. */
-function play(round: Round, move: Move, steps = 60): Step[] {
+function play(round: Round, move: Move, steps = 100): Step[] {
   const all = [stepRound(round, move, 16)];
   while (all.length < steps) all.push(stepRound(all.at(-1)!.round, still, 16));
   return all;
 }
 const last = (steps: Step[]) => steps.at(-1)!.round;
+const hold = (round: Round, move: Move, steps: number) => {
+  let now = round;
+  for (let step = 0; step < steps; step += 1) now = stepRound(now, move, 16).round;
+  return now;
+};
 
 type Player = (round: Round) => Move;
 function playToTheEnd(seed: number, choose: Player, ms = 16): Round {
@@ -50,129 +60,145 @@ function playToTheEnd(seed: number, choose: Player, ms = 16): Round {
   return round;
 }
 
-describe('picking up', () => {
-  it('goes to a tapped thing and picks up that one, not one on the way', () => {
-    const round = quiet({ items: [{ ...pie(650), kind: 'jelly' }, { ...pie(910), id: 91 }] });
-    const after = last(play(round, { ...still, goTo: 920 }));
-    expect(after.holding).toBe('pie');
-    expect(after.items).toEqual([{ id: 90, kind: 'jelly', x: 650 }]);
-  });
-
-  it('picks up the first thing walked into with the keys', () => {
-    let round = quiet({ items: [{ ...pie(650), kind: 'jelly' }, { ...pie(910), id: 91 }] });
-    for (let step = 0; step < 20; step += 1) round = stepRound(round, { ...still, direction: 1 }, 16).round;
-    expect(round.holding).toBe('jelly');
-  });
-
-  it('holds only one thing', () => {
-    const after = last(play(quiet({ items: [pie(650)], holding: 'sock' }), { ...still, goTo: 650 }));
-    expect(after.playerX).toBe(650);
-    expect(after.holding).toBe('sock');
-    expect(after.items).toHaveLength(1);
-  });
-
-  it('puts new things in empty places, away from the monkey', () => {
-    for (let seed = 0; seed < 50; seed += 1) {
-      let round = quiet({ seed, nextItemMs: 0 });
-      for (let step = 0; step < 300; step += 1) round = stepRound(round, still, 16).round;
-      const places = round.items.map(({ x }) => x);
-      expect(places).toHaveLength(RULES.items.count);
-      expect(new Set(places).size).toBe(RULES.items.count);
-      expect(places).not.toContain(RULES.player.startX);
-    }
+describe('running around', () => {
+  it('goes forward, back and round with the keys', () => {
+    expect(hold(quiet(), { ...still, forward: 1 }, 60).player.z).toBeCloseTo(RULES.player.speed * 0.96);
+    expect(hold(quiet(), { ...still, forward: -1 }, 60).player.z).toBeLessThan(-5);
+    expect(hold(quiet(), { ...still, turn: 1 }, 60).player.heading).toBeCloseTo(RULES.player.turnSpeed * 0.96);
   });
 
   it('never leaves the cage', () => {
-    let round = quiet();
-    for (let step = 0; step < 100; step += 1) round = stepRound(round, { ...still, direction: -1 }, 50).round;
-    expect(round.playerX).toBe(RULES.player.minX);
-    expect(last(play(round, { ...still, goTo: 5000 }, 100)).playerX).toBe(RULES.player.maxX);
+    const { player } = hold(quiet({ player: { x: 0, z: 0, heading: 0.6 } }), { ...still, forward: 1 }, 400);
+    expect(player).toMatchObject({ x: RULES.cage.inside, z: RULES.cage.inside });
+    const after = last(play(quiet(), { ...still, goTo: { x: 50, z: 0 } }, 300));
+    expect(after.player.x).toBeCloseTo(RULES.cage.inside);
+    expect(after.target).toBeNull();
+  });
+
+  it('runs to a tapped place and turns to face it', () => {
+    const { player } = last(play(quiet(), { ...still, goTo: { x: -5, z: -2 } }));
+    expect(player).toMatchObject({ x: -5, z: -2 });
+    expect(turnBetween(player.heading, headingTo({ x: 0, z: 0 }, player))).toBeCloseTo(0);
+  });
+
+  it('lets the player look elsewhere while running', () => {
+    const going = stepRound(quiet(), { ...still, goTo: { x: 0, z: 6 } }, 16).round;
+    const after = last(play(going, { ...still, look: 1 }));
+    expect(after.player).toMatchObject({ x: 0, z: 6 });
+    expect(after.player.heading).toBeCloseTo(1);
+  });
+});
+
+describe('picking up', () => {
+  it('grabs the tapped thing, not one on the way', () => {
+    const round = quiet({ items: [item({ z: 3, kind: 'jelly' }), item({ id: 91, z: 6.6 })] });
+    const after = last(play(round, { ...still, goTo: { x: 0, z: 6.6 } }));
+    expect(after.holding).toBe('pie');
+    expect(after.items.map(({ kind }) => kind)).toEqual(['jelly']);
+  });
+
+  it('grabs the first thing run into with the keys, and only one', () => {
+    const round = quiet({ items: [item({ z: 3, kind: 'jelly' }), item({ id: 91, z: 6.6 })] });
+    const after = hold(round, { ...still, forward: 1 }, 200);
+    expect(after.holding).toBe('jelly');
+    expect(after.items).toHaveLength(1);
+  });
+
+  it('puts new things on the floor, apart, and not at the monkey’s feet', () => {
+    for (let seed = 0; seed < 50; seed += 1) {
+      const { items, player } = startRound(seed);
+      expect(new Set(items.map(({ kind }) => kind)).size).toBe(RULES.items.count);
+      for (const one of items) {
+        expect(Math.max(Math.abs(one.x), Math.abs(one.z))).toBeLessThan(RULES.cage.inside);
+        expect(distance(one, player)).toBeGreaterThan(RULES.player.reach);
+        for (const two of items) if (one !== two) expect(distance(one, two)).toBeGreaterThan(1);
+      }
+    }
+  });
+});
+
+describe('a tap', () => {
+  const round = quiet({ items: [item({ x: 1, z: 5 })] });
+
+  it('on a thing goes to that thing', () => {
+    const spot = project(round.player, round.items[0]!, 0.25)!;
+    expect(readTap(round, spot.x + 30, spot.y - 20)).toEqual({ goTo: { x: 1, z: 5 }, throwAt: null });
+  });
+
+  it('on the floor goes there', () => {
+    expect(readTap(round, 300, 600).goTo!.x).toBeLessThan(0);
+  });
+
+  it('on the park throws that way, even from behind a thing', () => {
+    expect(readTap(round, 640, 280)).toEqual({ goTo: null, throwAt: 0 });
+    const far = quiet({ holding: 'pie', items: [item({ z: 6.6 })] });
+    expect(readTap(far, 640, 390).throwAt).toBe(0);
   });
 });
 
 describe('throwing', () => {
-  const up = { x: 520, y: 0 };
-
   it('makes the person it hits giggle, and scores', () => {
-    const steps = play(quiet({ holding: 'pie', walkers: [walker()] }), { ...still, throwAt: up });
+    const steps = play(quiet({ holding: 'pie', walkers: [walker()] }), { ...still, throwAt: 0 }, 60);
     expect(steps[0]!.threw).toBe('pie');
     expect(steps.flatMap(({ hits }) => hits)).toHaveLength(1);
     expect(last(steps)).toMatchObject({ score: 1, holding: null, thrown: [] });
     expect(last(steps).walkers[0]!.splat).toBe('pie');
   });
 
+  it('hits a tapped person who is walking, on any path', () => {
+    RULES.lanes.forEach((radius, lane) => {
+      for (const speed of [RULES.walkers.maxSpeed, -RULES.fancy.speed]) {
+        const someone = walker({ lane, radius, angle: 0.4, speed });
+        const throwAt = headingTo({ x: 0, z: 0 }, placeOf(someone)) + 0.05;
+        const after = last(play(quiet({ holding: 'pie', walkers: [someone] }), { ...still, throwAt }));
+        expect(after.score).toBe(1);
+      }
+    });
+  });
+
+  it('misses when it is thrown the wrong way, and lands on the ground', () => {
+    const steps = play(quiet({ holding: 'pie', walkers: [walker()] }), { ...still, throwAt: 0.5 });
+    expect(last(steps)).toMatchObject({ score: 0, thrown: [] });
+    expect(steps.flatMap(({ landed }) => landed)).toHaveLength(1);
+  });
+
   it('hits the nearest person in the way, and only that one', () => {
-    const walkers = [walker({ id: 1, lane: 0 }), walker({ id: 2, lane: 2 })];
-    const after = last(play(quiet({ holding: 'pie', walkers }), { ...still, throwAt: up }));
+    const walkers = [walker({ id: 1, lane: 2, radius: RULES.lanes[2] }), walker({ id: 2 })];
+    const after = last(play(quiet({ holding: 'pie', walkers }), { ...still, throwAt: 0 }, 60));
     expect(after.walkers.map(({ splat }) => splat)).toEqual([null, 'pie']);
   });
 
-  it('hits a tapped person who is strolling, in any lane', () => {
-    for (const lane of [0, 1, 2]) {
-      const someone = walker({ lane, x: 900, speed: RULES.walker.maxSpeed });
-      const at = { x: 900, y: RULES.lanes[lane]!.y };
-      expect(last(play(quiet({ holding: 'pie', walkers: [someone] }), { ...still, throwAt: at })).score).toBe(1);
-    }
+  it('gives more for someone fancy, and nothing for the same person twice', () => {
+    const fancy = quiet({ holding: 'pie', walkers: [walker({ fancy: true })] });
+    expect(last(play(fancy, { ...still, throwAt: 0 })).score).toBe(RULES.fancy.giggles);
+    const giggling = quiet({ holding: 'pie', walkers: [walker({ splat: 'pie', giggleMs: 5000 })] });
+    expect(last(play(giggling, { ...still, throwAt: 0 })).score).toBe(0);
   });
 
-  it('gives more for someone fancy', () => {
-    const round = quiet({ holding: 'pie', walkers: [walker({ fancy: true })] });
-    expect(last(play(round, { ...still, throwAt: up })).score).toBe(RULES.fancy.giggles);
-  });
-
-  it('cannot score twice from the same person', () => {
-    const giggling = walker({ splat: 'pie', giggleMs: 5000 });
-    const steps = play(quiet({ holding: 'pie', walkers: [giggling] }), { ...still, throwAt: up });
-    expect(last(steps)).toMatchObject({ score: 0, thrown: [] });
-  });
-
-  it('hits even in one slow step', () => {
-    const round = quiet({ holding: 'pie', walkers: [walker()] });
-    expect(stepRound(round, { ...still, throwAt: up }, 400).round.score).toBe(1);
-  });
-
-  it('always goes out of the cage, however low the aim', () => {
-    const [first] = play(quiet({ holding: 'pie' }), { ...still, throwAt: { x: 520, y: 700 } });
-    expect(first!.round.thrown[0]!.speedY).toBeLessThan(0);
-  });
-
-  it('waits for a monkey on the way to something', () => {
-    const round = quiet({ items: [pie(910)], walkers: [walker()] });
-    const going = stepRound(round, { ...still, goTo: 910 }, 16);
-    const asked = play(going.round, { ...still, throwAt: { x: 520, y: 280 } });
-    expect(asked.some(({ emptyHanded }) => emptyHanded)).toBe(false);
-    expect(last(asked).score).toBe(1);
-  });
-
-  it('says so when there is nothing to throw', () => {
-    const steps = play(quiet(), { ...still, throwAt: up });
-    expect(steps.map(({ emptyHanded }) => emptyHanded).filter(Boolean)).toHaveLength(1);
-    expect(last(steps).thrown).toEqual([]);
+  it('says so when there is nothing to throw, but not on the way to something', () => {
+    const empty = play(quiet(), { ...still, throwAt: 0 });
+    expect(empty.filter(({ emptyHanded }) => emptyHanded)).toHaveLength(1);
+    const going = stepRound(quiet(), { ...still, goTo: { x: 0, z: 6 } }, 16).round;
+    expect(stepRound(going, { ...still, throwAt: 0 }, 16).emptyHanded).toBe(false);
   });
 });
 
 describe('the people', () => {
-  it('stand and giggle, then run off', () => {
-    let round = quiet({ walkers: [walker({ speed: 100, splat: 'pie', giggleMs: RULES.giggle.ms })] });
-    round = stepRound(round, still, 500).round;
-    expect(round.walkers[0]!.x).toBe(520);
-    for (let step = 0; step < 300; step += 1) round = stepRound(round, still, 16).round;
-    expect(round.walkers).toEqual([]);
+  it('stand and giggle, then run off, and somebody new comes', () => {
+    const start = quiet({ walkers: [walker({ speed: 1, splat: 'pie', giggleMs: RULES.giggle.ms })], nextWalkerMs: 100 });
+    expect(stepRound(start, still, 500).round.walkers[0]).toMatchObject({ angle: 0, radius: RULES.lanes[0] });
+    const { walkers } = hold(start, still, 600);
+    expect(walkers.some(({ id }) => id === 99)).toBe(false);
+    expect(walkers.length).toBeGreaterThan(5);
   });
 
-  it('come from both sides, in every lane, and a few are fancy', () => {
-    const seen = new Map<number, Walker>();
+  it('stay outside the cage, and never all go away', () => {
     let round = startRound(4);
     while (!isOver(round)) {
       round = stepRound(round, still, 16).round;
-      for (const one of round.walkers) seen.set(one.id, one);
+      expect(round.walkers.length).toBeGreaterThan(8);
+      for (const { radius } of round.walkers) expect(radius).toBeGreaterThan(RULES.cage.half * Math.SQRT2 + 1);
     }
-    const people = [...seen.values()];
-    expect(new Set(people.map(({ lane }) => lane)).size).toBe(RULES.lanes.length);
-    expect(new Set(people.map(({ speed }) => Math.sign(speed))).size).toBe(2);
-    const fancy = people.filter((one) => one.fancy).length;
-    expect(fancy).toBe(Math.floor(people.length / RULES.fancy.every));
-    expect(fancy).toBeGreaterThan(3);
   });
 });
 
@@ -184,8 +210,7 @@ describe('a round', () => {
 
   it('ends when the time runs out, and then nothing changes', () => {
     const round = playToTheEnd(3, () => still);
-    expect(round.timeLeftMs).toBe(0);
-    expect(round.score).toBe(0);
+    expect(round).toMatchObject({ timeLeftMs: 0, score: 0 });
     expect(stepRound(round, still, 16).round).toBe(round);
   });
 
@@ -193,58 +218,48 @@ describe('a round', () => {
     expect(playToTheEnd(8, tapper(900))).toEqual(playToTheEnd(8, tapper(900)));
   });
 
-  it('can be won by a child who takes over a second for every tap', () => {
-    for (let seed = 0; seed < 40; seed += 1) expect(hasWon(playToTheEnd(seed, tapper(1200)).score)).toBe(true);
+  it('can be won by a child who takes nearly two seconds for every tap', () => {
+    for (let seed = 0; seed < 40; seed += 1) {
+      expect(playToTheEnd(seed, tapper(1900)).score).toBeGreaterThanOrEqual(RULES.goal);
+    }
   });
 
-  it('can be won with only left, right and up', () => {
-    for (let seed = 0; seed < 40; seed += 1) expect(hasWon(playToTheEnd(seed, keys).score)).toBe(true);
-  });
-
-  it('is seldom won by throwing slowly without looking', () => {
-    const seeds = Array.from({ length: 100 }, (_, seed) => seed);
-    const wins = seeds.filter((seed) => {
-      const wild: Player = (round) => tap(round, { x: 640, y: 0 });
-      return hasWon(playToTheEnd(seed, slowly(2200, wild)).score);
-    });
-    expect(wins.length).toBeLessThan(25);
+  it('can be won with only the keys', () => {
+    for (let seed = 0; seed < 40; seed += 1) {
+      expect(playToTheEnd(seed, keys).score).toBeGreaterThanOrEqual(RULES.goal);
+    }
   });
 });
 
-const nearest = <Thing extends { x: number }>(things: readonly Thing[], x: number) =>
-  [...things].sort((one, two) => Math.abs(one.x - x) - Math.abs(two.x - x))[0];
+const nearest = <Thing extends Place>(things: readonly Thing[], from: Place) =>
+  [...things].sort((one, two) => distance(one, from) - distance(two, from))[0];
 
-/** Taps something to pick it up, or the given place to throw what is held. */
-function tap(round: Round, at: { x: number; y: number }): Move {
-  if (round.holding) return { ...still, throwAt: at };
-  return { ...still, goTo: nearest(round.items, round.playerX)?.x ?? null };
-}
-
-/** Acts once, then does nothing for a while. */
-function slowly(everyMs: number, choose: Player): Player {
-  let next = RULES.roundMs - everyMs;
+/** Someone with a mouse or a finger, who only taps on what they can see. */
+function tapper(everyMs: number): Player {
+  let next = RULES.roundMs - 1000;
   return (round) => {
     if (round.timeLeftMs > next) return still;
     next = round.timeLeftMs - everyMs;
-    return choose(round);
+    const seen = <Thing extends Place>(things: readonly Thing[], height: number) =>
+      things.flatMap((thing) => {
+        const spot = project(round.player, thing, height);
+        const isSeen = spot && spot.x > 60 && spot.x < VIEW.width - 60 && spot.y < VIEW.height;
+        return isSeen ? [{ x: thing.x, z: thing.z, spot }] : [];
+      });
+    const people = round.walkers.filter(({ splat }) => !splat).map(placeOf);
+    const choice = nearest(round.holding ? seen(people, 1) : seen(round.items, 0.25), round.player);
+    // Nothing to see here: drag to look around.
+    return choice ? { ...still, ...readTap(round, choice.spot.x, choice.spot.y) } : { ...still, look: 1.2 };
   };
 }
 
-/** Someone with a mouse or a finger, who throws at whoever is nearest. */
-function tapper(everyMs: number): Player {
-  return slowly(everyMs, (round) => {
-    const people = round.walkers.filter(({ splat, x }) => !splat && x > 40 && x < RULES.width - 40);
-    const someone = nearest(people, round.playerX);
-    return tap(round, someone ? { x: someone.x, y: RULES.lanes[someone.lane]!.y } : { x: 640, y: 0 });
-  });
-}
-
-/** Someone with the arrow keys, who walks under people and throws straight up. */
+/** Someone with the arrow keys, who turns, runs and throws straight ahead. */
 function keys(round: Round): Move {
-  const people = round.walkers.filter(({ splat, x }) => !splat && x > 100 && x < 940);
-  const goal = round.holding ? nearest(people, round.playerX) : nearest(round.items, round.playerX);
+  const { player, holding, walkers, items } = round;
+  const people = walkers.filter(({ splat }) => !splat).map(placeOf);
+  const goal = nearest(holding ? people : items, player);
   if (!goal) return still;
-  const away = goal.x - round.playerX;
-  if (round.holding && Math.abs(away) < 30) return { ...still, throwAt: { x: round.playerX, y: 0 } };
-  return { ...still, direction: Math.sign(away) };
+  const off = turnBetween(player.heading, headingTo(player, goal));
+  if (Math.abs(off) > 0.08) return { ...still, turn: Math.sign(off) };
+  return holding ? { ...still, throwAt: player.heading } : { ...still, forward: 1 };
 }

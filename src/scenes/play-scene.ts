@@ -3,19 +3,23 @@ import { prefersReducedMotion } from '../kit/motion.ts';
 import { useGameUnits } from '../kit/phaser-game.ts';
 import { freshSeed } from '../kit/random.ts';
 import {
+  heightOf,
   isOver,
+  readTap,
   RULES,
   startRound,
   stepRound,
-  type Hit,
+  type Item,
   type ItemKind,
   type Move,
-  type Point,
   type Round,
-  type Walker,
 } from '../logic/throw.ts';
-import { theme } from '../theme.ts';
-import { color, drawItem, drawMonkey, drawPark, drawVan, drawWalker, splashColor } from './drawings.ts';
+import { distance, project, turnBetween, VIEW, type Place, type Spot } from '../logic/view.ts';
+import { Monkey } from './monkey.ts';
+import type { Park } from './park.ts';
+import { Person } from './person.ts';
+import { makeToy, splashColor, TOY_FOOT } from './toys.ts';
+import { color, stand, type Mesh } from './workshop.ts';
 
 /** What the scene tells the rest of the game. */
 export interface PlayEvents {
@@ -28,26 +32,33 @@ export interface PlayEvents {
 
 type Pen = Phaser.GameObjects.Graphics;
 
-/** What is in front of what. People nearer the van are in front of those behind. */
-const DEPTH = { walkers: 1, van: 10, monkey: 11, items: 12, thrown: 13 } as const;
-/** Where the monkey holds something, from its middle. */
-const HELD_Y = -112;
+/** The name of the scene that holds the park, which is already there when a round starts. */
+export const PARK = 'park';
+/** Where to point at a toy on the floor. */
+const TOY_HEIGHT = 0.28;
+/** A finger or mouse that moves further than this is dragging, not tapping. */
+const DRAG = 14;
+/** How near the side of the screen a mouse turns the view. */
+const SIDE = 120;
+/** The buttons and the score are above this. */
+const HUD_BOTTOM = 130;
+const HINT = { fromSide: 74, y: 400, reach: 80 } as const;
 
-/** Draws the round and passes input to the rules in src/logic/throw.ts. */
+/** Draws what the monkey sees and passes input to the rules in src/logic/throw.ts. */
 export class PlayScene extends Phaser.Scene {
   round: Round = startRound(0);
   private report!: PlayEvents;
-  private monkey!: Phaser.GameObjects.Container;
-  private body!: Pen;
-  private held!: Pen;
-  private aim!: Pen;
-  private shownHolding: ItemKind | null = null;
-  private people = new Map<number, { pen: Pen; splat: ItemKind | null }>();
-  private things = new Map<number, Pen>();
-  private keys!: Record<'LEFT' | 'RIGHT' | 'UP' | 'A' | 'D' | 'W', Phaser.Input.Keyboard.Key>;
-  private goTo: number | null = null;
-  private throwAt: Point | null = null;
-  /** Aiming with the keys is shown with dots, because there is no pointer. */
+  private park!: Park;
+  private monkey!: Monkey;
+  private hints!: Pen;
+  private people = new Map<number, Person>();
+  private things = new Map<number, { model: Mesh; kind: ItemKind; age: number }>();
+  private keys!: Record<'LEFT' | 'RIGHT' | 'UP' | 'DOWN' | 'A' | 'D' | 'W' | 'S' | 'SPACE', Phaser.Input.Keyboard.Key>;
+  private asked = nothing();
+  private drag: { id: number; from: number; x: number; moved: boolean } | null = null;
+  /** The mouse at the side of the screen, from -1, far left, to 1, far right. */
+  private side = 0;
+  /** Throwing with the keys goes to the middle, which is shown with a ring. */
   private usingKeys = false;
 
   init(events: PlayEvents): void {
@@ -55,60 +66,50 @@ export class PlayScene extends Phaser.Scene {
     this.round = startRound(freshSeed());
     this.people.clear();
     this.things.clear();
-    this.shownHolding = null;
-    this.goTo = null;
-    this.throwAt = null;
+    this.asked = nothing();
+    this.drag = null;
+    this.side = 0;
     this.usingKeys = false;
   }
 
   create(): void {
     useGameUnits(this);
-    this.cameras.main.setBackgroundColor(theme.colors.grass);
-    drawPark(this.add.graphics());
-    drawVan(this.add.graphics().setDepth(DEPTH.van));
-    this.aim = this.drawAim();
-    this.body = this.add.graphics();
-    this.held = this.add.graphics({ y: HELD_Y });
-    drawMonkey(this.body, false);
-    this.monkey = this.add
-      .container(this.round.playerX, RULES.player.y, [this.body, this.held])
-      .setDepth(DEPTH.monkey);
-    this.show();
+    this.park = this.scene.get<Park>(PARK);
+    this.park.open();
+    this.monkey = new Monkey(this.park.shop);
+    this.hints = this.add.graphics();
+    this.show(0);
 
-    // No capture: Space and Enter must keep working on the HTML buttons.
-    this.keys = this.input.keyboard!.addKeys('LEFT,RIGHT,UP,A,D,W', false) as typeof this.keys;
-    // Not JustDown, which misses a press shorter than one frame.
-    const throwUp = () => {
-      this.usingKeys = true;
-      this.throwAt = { x: this.round.playerX, y: 0 };
-    };
-    this.keys.UP.on(Phaser.Input.Keyboard.Events.DOWN, throwUp);
-    this.keys.W.on(Phaser.Input.Keyboard.Events.DOWN, throwUp);
+    this.listenToKeys();
+    this.listenToPointers();
     // A key let go while the game is paused is never reported.
     this.events.on(Phaser.Scenes.Events.PAUSE, this.letGo, this);
     this.game.events.on(Phaser.Core.Events.BLUR, this.letGo, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      for (const person of this.people.values()) person.remove();
+      for (const { model } of this.things.values()) model.destroy();
+      this.monkey.remove();
+      this.park.close();
       this.events.off(Phaser.Scenes.Events.PAUSE, this.letGo, this);
       this.game.events.off(Phaser.Core.Events.BLUR, this.letGo, this);
-    });
-
-    // A tap in the cage walks there; a tap in the park throws there.
-    this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
-      const { x, y } = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-      this.usingKeys = false;
-      if (y >= RULES.cageTop) this.goTo = x;
-      else this.throwAt = { x, y };
     });
   }
 
   override update(_time: number, delta: number): void {
     // A slow moment, such as another tab, must not make people jump.
-    const step = stepRound(this.round, this.readMove(), Math.min(delta, 50));
+    const ms = Math.min(delta, 50);
+    const step = stepRound(this.round, this.readMove(), ms);
     this.round = step.round;
 
-    this.show();
-    for (const hit of step.hits) this.splash(hit);
-    if (step.emptyHanded) this.shrug();
+    if (step.threw) this.monkey.threw();
+    if (step.emptyHanded) this.monkey.shrug();
+    this.show(ms);
+    const calm = prefersReducedMotion();
+    for (const hit of step.hits) if (!calm) this.park.splash(hit, 1.4, splashColor[hit.kind]);
+    for (const thrown of step.landed) {
+      if (!calm) this.park.splash(thrown, 0.1, splashColor[thrown.kind]);
+      this.park.leavePuddle(thrown, splashColor[thrown.kind], thrown.id);
+    }
     if (step.picked) this.report.onPickUp();
     if (step.threw) this.report.onThrow();
     if (step.hits.length > 0) this.report.onGiggle(this.round.score);
@@ -119,114 +120,203 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
+  private listenToKeys(): void {
+    // No capture: Space and Enter must keep working on the HTML buttons.
+    this.keys = this.input.keyboard!.addKeys('LEFT,RIGHT,UP,DOWN,A,D,W,S,SPACE', false) as typeof this.keys;
+    const { SPACE, ...running } = this.keys;
+    // Running gives up the focus a button had, so that Space is for throwing again.
+    for (const key of Object.values(running)) {
+      key.on(Phaser.Input.Keyboard.Events.DOWN, () => {
+        this.usingKeys = true;
+        this.side = 0;
+        focusedButton()?.blur();
+      });
+    }
+    // Not JustDown, which misses a press shorter than one frame.
+    SPACE.on(Phaser.Input.Keyboard.Events.DOWN, () => {
+      if (focusedButton()) return;
+      this.usingKeys = true;
+      this.side = 0;
+      this.asked.throwAt = this.round.player.heading;
+    });
+  }
+
+  /** Tap to grab, run or throw. Drag, or put the mouse at the side, to look around. */
+  private listenToPointers(): void {
+    const at = (pointer: Phaser.Input.Pointer) => this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
+      const { x } = at(pointer);
+      this.usingKeys = false;
+      this.side = 0;
+      this.drag = { id: pointer.id, from: x, x, moved: false };
+    });
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
+      const { x, y } = at(pointer);
+      if (this.drag?.id === pointer.id && pointer.isDown) {
+        this.drag.moved ||= Math.abs(x - this.drag.from) > DRAG;
+        // The park moves with the finger, so the eyes turn the other way.
+        if (this.drag.moved) this.asked.look -= (x - this.drag.x) / VIEW.focal;
+        if (this.drag.moved) this.drag.x = x;
+      } else if (!pointer.wasTouch) {
+        const over = Math.abs(x - VIEW.width / 2) - (VIEW.width / 2 - SIDE);
+        this.side = over > 0 && y > HUD_BOTTOM ? Math.sign(x - VIEW.width / 2) * Math.min(1, 0.3 + over / SIDE) : 0;
+      }
+    });
+    this.input.on(Phaser.Input.Events.POINTER_UP, (pointer: Phaser.Input.Pointer) => {
+      if (this.drag?.id !== pointer.id) return;
+      const { moved } = this.drag;
+      this.drag = null;
+      if (moved) return;
+      const { x, y } = at(pointer);
+      const hint = this.hiddenItem();
+      const onHint = hint && Math.hypot(x - hintX(hint.side), y - HINT.y) < HINT.reach;
+      Object.assign(this.asked, onHint ? { goTo: hint.item } : readTap(this.round, x, y));
+    });
+    this.input.on(Phaser.Input.Events.GAME_OUT, () => {
+      this.side = 0;
+    });
+  }
+
   private readMove(): Move {
-    const { LEFT, RIGHT, A, D } = this.keys;
-    const direction = Number(RIGHT.isDown || D.isDown) - Number(LEFT.isDown || A.isDown);
-    if (direction !== 0) this.usingKeys = true;
-    const move = { direction, goTo: this.goTo, throwAt: this.throwAt };
-    this.goTo = null;
-    this.throwAt = null;
+    const { LEFT, RIGHT, UP, DOWN, A, D, W, S } = this.keys;
+    const forward = Number(UP.isDown || W.isDown) - Number(DOWN.isDown || S.isDown);
+    const turn = Number(RIGHT.isDown || D.isDown) - Number(LEFT.isDown || A.isDown);
+    const move = { ...this.asked, forward, turn: turn || this.side };
+    this.asked = nothing();
     return move;
   }
 
   private letGo(): void {
     this.input.keyboard?.resetKeys();
-    this.goTo = null;
-    this.throwAt = null;
+    this.asked = nothing();
+    this.drag = null;
+    this.side = 0;
   }
 
-  private show(): void {
-    const { playerX, holding, walkers, items, thrown } = this.round;
-    const moved = playerX - this.monkey.x;
-    this.monkey.x = playerX;
-    if (holding !== this.shownHolding) {
-      this.shownHolding = holding;
-      drawMonkey(this.body, holding !== null);
-      if (holding) drawItem(this.held, holding);
-      else this.held.clear();
-    }
-    this.aim.setVisible(this.usingKeys && holding !== null).setX(playerX);
-
+  private show(ms: number): void {
+    const { player, holding, walkers, items, thrown, target } = this.round;
     const calm = prefersReducedMotion();
-    this.monkey.y = RULES.player.y - (moved === 0 || calm ? 0 : Math.abs(Math.sin(playerX / 26)) * 12);
-    for (const walker of walkers) this.showWalker(walker, calm);
-    removeOthers(this.people, walkers, ({ pen }) => pen.destroy());
+    this.park.show(player, ms, calm);
 
-    // Things on the floor bob while the monkey's hands are empty: take one!
-    const bob = holding || calm ? 0 : Math.abs(Math.sin(this.time.now / 260)) * 9;
-    for (const { id, kind, x } of items) this.thing(id, kind, DEPTH.items).setPosition(x, RULES.items.y - bob);
-    for (const { id, kind, x, y } of thrown) {
-      const pen = this.thing(id, kind, DEPTH.thrown).setPosition(x, y);
-      if (!calm) pen.setAngle((RULES.thrown.startY - y) * 1.6);
+    for (const walker of walkers) {
+      let person = this.people.get(walker.id);
+      if (!person) {
+        person = new Person(this.park.shop, walker);
+        this.people.set(walker.id, person);
+      }
+      person.show(walker, player, ms, calm);
     }
-    removeOthers(this.things, [...items, ...thrown], (pen) => pen.destroy());
-  }
+    removeOthers(this.people, walkers, (person) => person.remove());
 
-  private showWalker(walker: Walker, calm: boolean): void {
-    const { y, scale } = RULES.lanes[walker.lane]!;
-    let person = this.people.get(walker.id);
-    if (!person || person.splat !== walker.splat) {
-      const pen = person?.pen ?? this.add.graphics().setScale(scale).setDepth(DEPTH.walkers + walker.lane);
-      drawWalker(pen, walker);
-      person = { pen, splat: walker.splat };
-      this.people.set(walker.id, person);
+    for (const item of items) {
+      const thing = this.thing(item.id, item.kind);
+      thing.age += ms;
+      // Toys drop in with a bounce, facing the start, then turn slowly to show themselves off.
+      const drop = calm ? 0 : Math.abs(Math.cos(thing.age / 130)) * Math.exp(-thing.age / 260) * 1.3;
+      const spin = calm ? Math.PI : Math.PI + thing.age / 1500;
+      stand(thing.model, item, 0.06 + TOY_FOOT[item.kind] + drop, spin);
+      if (item.kind === 'jelly' && !calm) {
+        const wobble = Math.sin(thing.age / 110) * 0.05;
+        thing.model.setScale(1 + wobble, 1 - wobble, 1 + wobble);
+      }
     }
-    const giggling = walker.giggleMs > 0;
-    const step = giggling ? this.time.now / 55 : walker.x / 14;
-    person.pen.setPosition(walker.x, y - (calm ? 0 : Math.abs(Math.sin(step)) * 6 * scale));
-    person.pen.setAngle(calm ? 0 : Math.sin(step) * (giggling ? 7 : 3));
-  }
-
-  /** The picture of something on the floor or in the air. */
-  private thing(id: number, kind: ItemKind, depth: number): Pen {
-    let pen = this.things.get(id);
-    if (!pen) {
-      pen = this.add.graphics().setDepth(depth);
-      drawItem(pen, kind);
-      this.things.set(id, pen);
+    for (const flying of thrown) {
+      const { model } = this.thing(flying.id, flying.kind);
+      stand(model, flying, heightOf(flying), flying.heading);
+      if (!calm) model.setRotation(-flying.gone * 0.75, -flying.heading, flying.gone * 0.3);
     }
-    return pen;
+    removeOthers(this.things, [...items, ...thrown], ({ model }) => model.destroy());
+
+    // Only the arms move with each step. The view itself never shakes.
+    const isRunning = target !== null || this.keys?.UP.isDown || this.keys?.W.isDown;
+    this.monkey.show(player, holding, isRunning, ms, calm);
+    this.showHints(calm);
   }
 
-  /** Drops fly out from where something landed. */
-  private splash({ x, y, kind }: Hit): void {
-    if (prefersReducedMotion()) return;
-    for (let index = 0; index < 9; index += 1) {
-      const angle = (index / 9) * Math.PI * 2;
-      const drop = this.add.circle(x, y - 20, 7 + (index % 3) * 3, splashColor[kind]).setDepth(DEPTH.thrown);
-      this.tweens.add({
-        targets: drop,
-        x: x + Math.cos(angle) * 84,
-        y: y - 20 + Math.sin(angle) * 64,
-        scale: 0.2,
-        duration: theme.motion.pressMs * 4,
-        ease: 'Quad.easeOut',
-        onComplete: () => drop.destroy(),
-      });
+  /** The model of something on the floor or in the air. */
+  private thing(id: number, kind: ItemKind) {
+    let thing = this.things.get(id);
+    if (!thing) {
+      thing = { model: makeToy(this.park.shop, kind), kind, age: 0 };
+      this.things.set(id, thing);
     }
+    return thing;
   }
 
-  /** A shake of the head: there is nothing in these hands. */
-  private shrug(): void {
-    if (prefersReducedMotion()) return;
-    this.tweens.killTweensOf(this.monkey);
-    this.monkey.setAngle(-7);
-    this.tweens.add({
-      targets: this.monkey,
-      angle: 7,
-      duration: theme.motion.pressMs,
-      yoyo: true,
-      repeat: 1,
-      onComplete: () => this.monkey.setAngle(0),
-    });
+  /** An arrow over the nearest thing to grab, or a ring where the keys throw. */
+  private showHints(calm: boolean): void {
+    const { player, holding, items, target } = this.round;
+    const pen = this.hints.clear();
+    if (holding) {
+      if (!this.usingKeys) return;
+      pen.lineStyle(5, color.panel, 0.9);
+      pen.strokeCircle(VIEW.width / 2, VIEW.horizon, 26);
+      pen.fillStyle(color.panel, 0.9);
+      pen.fillCircle(VIEW.width / 2, VIEW.horizon, 5);
+      return;
+    }
+    if (target) return;
+    const bob = calm ? 0 : Math.abs(Math.sin(this.time.now / 260)) * 14;
+    const hidden = this.hiddenItem();
+    if (hidden) {
+      arrow(pen, hintX(hidden.side) + hidden.side * bob, HINT.y, hidden.side, 0, 30);
+      return;
+    }
+    const spots = items
+      .map((item) => ({
+        away: distance(player, item),
+        spot: project(player, item, TOY_HEIGHT),
+      }))
+      .filter((one): one is { away: number; spot: Spot } => isOnScreen(one.spot))
+      .sort((one, two) => one.away - two.away);
+    const spot = spots[0]?.spot;
+    if (spot) arrow(pen, spot.x, spot.y - spot.scale * 0.6 - 22 - bob, 0, 1, 20);
   }
 
-  /** Dots straight up from the monkey, from the cage to the hedge. */
-  private drawAim(): Pen {
-    const dots = this.add.graphics().setDepth(DEPTH.van);
-    dots.fillStyle(color.panel, 0.85);
-    for (let y = RULES.cageTop - 30; y > 130; y -= 34) dots.fillCircle(0, y, 5);
-    return dots;
+  /** The nearest thing, and which way to turn for it, when none can be seen. */
+  private hiddenItem(): { item: Item; side: number } | null {
+    const { player, items, holding } = this.round;
+    if (holding || items.some((item) => isOnScreen(project(player, item, TOY_HEIGHT)))) return null;
+    const item = [...items].sort((one, two) => distance(player, one) - distance(player, two))[0];
+    if (!item) return null;
+    const way = Math.atan2(item.x - player.x, item.z - player.z);
+    return { item, side: turnBetween(player.heading, way) < 0 ? -1 : 1 };
+  }
+}
+
+const nothing = (): {
+  look: number;
+  goTo: Place | null;
+  throwAt: number | null;
+} => ({
+  look: 0,
+  goTo: null,
+  throwAt: null,
+});
+
+const hintX = (side: number) => (side < 0 ? HINT.fromSide : VIEW.width - HINT.fromSide);
+const isOnScreen = (spot: Spot | null): spot is Spot =>
+  spot !== null && spot.x > 40 && spot.x < VIEW.width - 40 && spot.y < VIEW.height - 20;
+
+const focusedButton = (): HTMLButtonElement | null =>
+  document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
+
+/** A fat arrowhead with a dark edge, pointing across or down. */
+function arrow(pen: Pen, x: number, y: number, across: number, down: number, size: number): void {
+  for (const [shade, big] of [
+    [color.ink, size * 1.5],
+    [color.highlight, size],
+  ] as const) {
+    pen.fillStyle(shade);
+    const [backX, backY] = [x - across * big * 0.7, y - down * big * 0.7];
+    pen.fillTriangle(
+      x + across * big * 0.9,
+      y + down * big * 0.9,
+      backX - down * big,
+      backY - across * big,
+      backX + down * big,
+      backY + across * big,
+    );
   }
 }
 

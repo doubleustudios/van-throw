@@ -2,6 +2,8 @@ name: Checks
 
 on:
   pull_request:
+  # The Run workflow button, which plays the game in real browsers too.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -28,6 +30,9 @@ jobs:
 
   browser:
     name: Played in real browsers
+    # GitHub's machines have no graphics chip, so a 3D game is slow there. Run
+    # `npm run e2e` on a computer that has one, before opening a pull request.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

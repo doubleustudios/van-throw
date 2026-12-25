@@ -4,7 +4,8 @@ import { keepOffline } from './kit/offline.ts';
 import { createPhaserGame } from './kit/phaser-game.ts';
 import { hasWon, RULES } from './logic/throw.ts';
 import { addRound, progressSave, raiseBest } from './logic/progress.ts';
-import { PlayScene, type PlayEvents } from './scenes/play-scene.ts';
+import { Park } from './scenes/park.ts';
+import { PARK, PlayScene, type PlayEvents } from './scenes/play-scene.ts';
 import { sounds } from './sounds.ts';
 import { theme } from './theme.ts';
 import { endScreen, type Ending } from './ui/end-screen.ts';
@@ -40,7 +41,8 @@ game = await createPhaserGame({
   width: gameConfig.width,
   height: gameConfig.height,
   backgroundColor: theme.colors.background,
-  scenes: { [PLAY]: PlayScene },
+  // The park is behind the round.
+  scenes: { [PARK]: Park, [PLAY]: PlayScene },
 });
 
 function showTitle(): void {
@@ -136,6 +138,8 @@ function showEnd(score: number): void {
 }
 
 showTitle();
+// Gets the 3D ready while the title is read, so that Play starts at once.
+game.scene.start(PARK);
 keepOffline();
 
 // Lets the browser tests in e2e/ look inside. Left out of the real build.
