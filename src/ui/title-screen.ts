@@ -12,7 +12,7 @@ export function titleScreen(options: {
   readAloud: (words: () => string) => HTMLElement;
   onPlay: () => void;
 }): Screen {
-  const lines = [`${words.howToPlay} ${words.goal(options.goal)}`, words.tapping, words.keys];
+  const lines = [`${words.howToPlay} ${words.goal(options.goal)}`, words.stick, words.otherWays];
   const best = options.bestScore > 0 ? words.best(options.bestScore) : null;
   const notKept = options.kept ? null : words.notKept;
   const spoken = [options.title, ...lines, best, notKept].filter(Boolean).join(' ');
@@ -25,7 +25,10 @@ export function titleScreen(options: {
   element.append(
     name,
     ...lines.map((line) => text('p', line)),
-    row(options.readAloud(() => spoken), play),
+    row(
+      options.readAloud(() => spoken),
+      play,
+    ),
   );
   if (best) element.append(text('p', best, 'best'));
   if (notKept) element.append(text('p', notKept, 'small'));

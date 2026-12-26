@@ -20,6 +20,7 @@ A kids' game built with Phaser 4.3, TypeScript (strict) and Vite. It is for chil
 `createKit` in `src/kit/kit.ts` returns everything below. `src/main.ts` shows each one in use.
 
 - **Parts** (`parts.ts`): `button`, `iconButton`, `panel`, `row`, `text`, `progressBar`, `scoreCounter`. See them all at `/showcase.html` while `npm run dev` runs. Always use these for anything pressed; they act on release, work with mouse, touch and keyboard, and are big enough for small fingers.
+- **Joystick** (`joystick.ts`): a stick for a thumb or the mouse, which tells the game how far it is pushed. The keyboard must do the same job another way.
 - **Screens** (`screens.show(() => screen)`): fades between screens and ignores a second tap.
 - **Dialogs** (`dialogs.open({ title, content })`): pauses the game, holds keyboard focus, gives both back.
 - **Icons** (`icons.ts`): add one there if none fits. A game whose points are not gold sets `--score-icon` in `src/ui/game.css`.

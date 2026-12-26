@@ -57,6 +57,11 @@
 
 .hud {
   position: absolute;
+  inset: 0;
+}
+
+.hud-top {
+  position: absolute;
   inset: 24px 132px auto 24px;
   display: flex;
   align-items: center;
@@ -66,4 +71,31 @@
 
 .hud .progress {
   max-width: 480px;
+}
+
+/* Low in the corners, where the thumbs are when an iPad is held. */
+.hud .joystick {
+  position: absolute;
+  bottom: 30px;
+  left: 30px;
+}
+
+.throw-button {
+  position: absolute;
+  right: 34px;
+  bottom: 42px;
+  flex-direction: column;
+  gap: 2px;
+  width: 172px;
+  height: 172px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.throw-button .icon {
+  font-size: calc(var(--font-size-button) * 1.7);
+}
+
+.throw-button.is-empty {
+  opacity: 0.6;
 }

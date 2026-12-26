@@ -1,6 +1,6 @@
 import { words } from '../src/ui/words.ts';
 import { groundAt } from '../src/logic/view.ts';
-import { finishRound, game, isPaused, personSpot, round, setTheScene, toySpot, turnToPerson } from './game.ts';
+import { finishRound, game, isPaused, personSpot, round, setTheScene, stick, toySpot, turnToPerson } from './game.ts';
 import { expect, named, openAndPlay, settled, test } from './site.ts';
 
 test('can be played with only a mouse', async ({ page, site }) => {
@@ -32,6 +32,36 @@ test('can be played with only a mouse', async ({ page, site }) => {
   await settled(page);
   await named(page, words.playAgain).click();
   await expect(page.getByRole('img', { name: `${words.score}: 0` })).toBeVisible();
+});
+
+test('the stick and the throw button work with a mouse, and resting it never turns the view', async ({ page, site }) => {
+  await openAndPlay(page, site);
+  await setTheScene(page);
+  await page.mouse.move(1270, 400);
+  await page.mouse.move(1275, 420);
+  await page.waitForTimeout(300);
+  expect((await round(page)).player.heading).toBe(0);
+
+  await page.mouse.move(stick.x, stick.y);
+  await page.mouse.down();
+  await page.mouse.move(stick.x, stick.y - 200);
+  await expect.poll(async () => (await round(page)).holding).toBe('robot');
+  await page.mouse.up();
+  await expect.poll(async () => (await round(page)).pace).toBe(0);
+  await turnToPerson(page);
+  await named(page, words.throw).click();
+  await expect(page.getByRole('img', { name: `${words.score}: 1` })).toBeVisible();
+});
+
+test('Space throws after a button has been clicked and play goes on', async ({ page, site }) => {
+  await openAndPlay(page, site);
+  await setTheScene(page);
+  await named(page, 'Turn sound off').click();
+  await page.mouse.click(toySpot.x, toySpot.y);
+  await expect.poll(async () => (await round(page)).holding).toBe('robot');
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await round(page)).holding).toBe(null);
+  await expect(named(page, 'Turn sound on')).toBeVisible();
 });
 
 test('can be played with only a keyboard', async ({ page, site }) => {

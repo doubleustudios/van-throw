@@ -71,6 +71,7 @@ body {
 }
 
 .button,
+.joystick,
 .dialog-backdrop {
   pointer-events: auto;
 }
@@ -249,6 +250,38 @@ h2 {
   .dialog-backdrop.dialog-backdrop {
     background: var(--color-ink);
   }
+}
+
+/* A stick for a thumb. The game can be seen through it. */
+
+.joystick {
+  display: grid;
+  place-items: center;
+  width: 216px;
+  height: 216px;
+  border: 6px solid var(--color-panel);
+  border-radius: 50%;
+  background: var(--color-panel);
+  background: color-mix(in srgb, var(--color-ink), transparent 62%);
+  cursor: grab;
+  touch-action: none;
+}
+
+.joystick-knob {
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  background: var(--color-panel);
+  box-shadow: 0 6px 0 var(--color-ink);
+  pointer-events: none;
+}
+
+.joystick.is-pushed {
+  cursor: grabbing;
+}
+
+.joystick.is-pushed .joystick-knob {
+  background: var(--color-highlight);
 }
 
 /* Panels and dialogs */

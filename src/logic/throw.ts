@@ -26,8 +26,10 @@ export const RULES = {
   /** From the middle of the cage to its bars, and to where the monkey must stop. */
   cage: { half: 7.5, inside: 6.8 },
   player: { speed: 5.5, turnSpeed: 2.1, lookSpeed: 6, reach: 1.7 },
+  /** How quickly running and turning reach full speed and stop, for each second. */
+  ease: { speedUp: 34, slowDown: 46, turn: 30 },
   items: { count: 7, gapMs: 500, fromMiddle: 6.2, fromPlayer: 2.6, apart: 2 },
-  thrown: { speed: 16, start: 0.6, reach: 0.8, assist: 0.12, range: 21 },
+  thrown: { speed: 16, start: 0.6, reach: 0.8, assist: 0.12, range: 21, aheadAssist: 0.26 },
   /** Round paths outside the cage, by how far they are from its middle. */
   lanes: [12, 14.4, 17],
   walkers: { count: 11, gapMs: 700, minSpeed: 0.8, maxSpeed: 1.8, arriveSpeed: 3, from: 27, giggles: 1 },
@@ -77,6 +79,10 @@ export interface Round {
   readonly timeLeftMs: number;
   readonly score: number;
   readonly player: Eyes;
+  /** Metres a second the monkey runs at, below zero for backwards. */
+  readonly pace: number;
+  /** Radians a second the monkey turns at. */
+  readonly spin: number;
   /** Where a tap sent the monkey, and whether it is still turning to face it. */
   readonly target: (Place & { readonly face: boolean }) | null;
   readonly holding: ItemKind | null;
@@ -92,16 +98,16 @@ export interface Round {
 }
 
 export interface Move {
-  /** Keys: 1 runs forward, -1 back. */
+  /** Keys or the stick: from 1, forward at full speed, to -1, back. */
   readonly forward: number;
-  /** Keys, or the mouse at the side of the screen: from -1, left, to 1, right. */
+  /** Keys or the stick: from -1, left, to 1, right. */
   readonly turn: number;
   /** How far a drag has turned the view since the last step, in radians. */
   readonly look: number;
   /** Where to run to, from a tap since the last step, or null. */
   readonly goTo: Place | null;
-  /** Which way to throw, asked for since the last step, or null. */
-  readonly throwAt: number | null;
+  /** Which way to throw, asked for since the last step, or null. Ahead goes to whoever is near the middle. */
+  readonly throwAt: number | 'ahead' | null;
 }
 
 export interface Hit extends Place {
@@ -145,6 +151,13 @@ export function readTap(round: Round, x: number, y: number): Pick<Move, 'goTo' |
   return inPark ? { goTo: null, throwAt: headingAt(player, x) } : { goTo: groundAt(player, x, y), throwAt: null };
 }
 
+/** Who a throw straight ahead would go to, or null when nobody is near the middle. */
+export const personAhead = ({ walkers, player }: Round): Walker | null =>
+  nearestTo(walkers, player, player.heading, RULES.thrown.aheadAssist);
+
+/** Stops dead, for when the game is paused. */
+export const standStill = (round: Round): Round => ({ ...round, pace: 0, spin: 0 });
+
 type Random = () => number;
 
 export function startRound(first: number): Round {
@@ -164,6 +177,8 @@ export function startRound(first: number): Round {
     timeLeftMs: RULES.roundMs,
     score: 0,
     player,
+    pace: 0,
+    spin: 0,
     target: null,
     holding: null,
     items,
@@ -186,7 +201,7 @@ export function stepRound(round: Round, move: Move, ms: number): Step {
   const { random, seed } = dice(round.seed);
   let { nextId, walkersSeen, holding, items } = round;
   const timeLeftMs = Math.max(0, round.timeLeftMs - ms);
-  const { player, target } = movePlayer(round, move, ms);
+  const { player, pace, spin, target } = movePlayer(round, move, ms);
 
   // Picking up happens by itself, as long as the monkey's hands are empty.
   let picked: ItemKind | null = null;
@@ -199,7 +214,12 @@ export function stepRound(round: Round, move: Move, ms: number): Step {
   let threw: ItemKind | null = null;
   const flying = [...round.thrown];
   if (move.throwAt !== null && holding) {
-    flying.push(throwFrom(nextId++, player, aimFor(round.walkers, player, move.throwAt), holding));
+    const { assist, aheadAssist } = RULES.thrown;
+    const way =
+      move.throwAt === 'ahead'
+        ? aimFor(round.walkers, player, player.heading, aheadAssist)
+        : aimFor(round.walkers, player, move.throwAt, assist);
+    flying.push(throwFrom(nextId++, player, way, holding));
     threw = holding;
     holding = null;
   }
@@ -241,6 +261,8 @@ export function stepRound(round: Round, move: Move, ms: number): Step {
       timeLeftMs,
       score,
       player,
+      pace,
+      spin,
       target,
       holding,
       items,
@@ -269,29 +291,41 @@ function inside(place: Place): Place {
   return { x: within(place.x), z: within(place.z) };
 }
 
-function movePlayer(round: Round, move: Move, ms: number): Pick<Round, 'player' | 'target'> {
-  const { speed, turnSpeed, lookSpeed } = RULES.player;
-  const seconds = ms / 1000;
-  const reach = speed * seconds;
-  let heading = round.player.heading + move.look + move.turn * turnSpeed * seconds;
+/** Moves a speed towards the one that is wanted, by no more than `most`. */
+const towards = (now: number, wanted: number, most: number) => now + Math.max(-most, Math.min(most, wanted - now));
 
-  let target = move.goTo ? { ...inside(move.goTo), face: true } : round.target;
-  // Running with the keys takes over. Looking around does not stop the running.
-  if (move.forward !== 0) {
-    const place = inside(ahead(round.player, heading, Math.sign(move.forward) * reach));
-    return { player: { ...place, heading }, target: null };
+function movePlayer(round: Round, move: Move, ms: number): Pick<Round, 'player' | 'pace' | 'spin' | 'target'> {
+  const { speed, turnSpeed, lookSpeed } = RULES.player;
+  const { speedUp, slowDown, turn } = RULES.ease;
+  const seconds = ms / 1000;
+  const most = (value: number) => Math.max(-1, Math.min(1, value));
+  const paceFor = (wanted: number) =>
+    towards(round.pace, wanted, (Math.abs(wanted) < Math.abs(round.pace) ? slowDown : speedUp) * seconds);
+
+  const spin = towards(round.spin, most(move.turn) * turnSpeed, turn * seconds);
+  let heading = round.player.heading + move.look + spin * seconds;
+
+  // The keys and the stick take over from a tap. Dragging to look around does not.
+  const isSteering = move.forward !== 0 || move.turn !== 0;
+  let target = isSteering ? null : round.target;
+  if (move.goTo) target = { ...inside(move.goTo), face: true };
+  if (!target) {
+    const pace = paceFor(most(move.forward) * speed);
+    return { player: { ...inside(ahead(round.player, heading, pace * seconds)), heading }, pace, spin, target };
   }
-  if (!target) return { player: { ...round.player, heading }, target };
-  if (move.look !== 0 || move.turn !== 0) target = { ...target, face: false };
+  if (move.look !== 0) target = { ...target, face: false };
 
   const left = distance(round.player, target);
-  if (left <= reach) return { player: { x: target.x, z: target.z, heading }, target: null };
+  // Slows down for the last half metre.
+  const pace = Math.max(0, paceFor(Math.min(speed, 1 + left * 9)));
+  if (left <= pace * seconds) return { player: { x: target.x, z: target.z, heading }, pace: 0, spin, target: null };
   const way = headingTo(round.player, target);
   if (target.face) {
-    const most = lookSpeed * seconds;
-    heading += Math.max(-most, Math.min(most, turnBetween(heading, way)));
+    // Slows down as it comes round, so that the view does not stop with a jerk.
+    const off = turnBetween(heading, way);
+    heading += Math.sign(off) * Math.min(Math.abs(off), Math.min(lookSpeed, 0.4 + Math.abs(off) * 9) * seconds);
   }
-  return { player: { ...ahead(round.player, way, reach), heading }, target };
+  return { player: { ...ahead(round.player, way, pace * seconds), heading }, pace, spin, target };
 }
 
 /** Someone on the way to one thing does not grab another as they pass it. */
@@ -303,18 +337,25 @@ function itemInReach(items: readonly Item[], player: Place, target: Place | null
 }
 
 /** Helps small hands: an aim close to someone goes to where they will be. */
-function aimFor(walkers: readonly Walker[], player: Place, heading: number): number {
-  const { assist, range, speed } = RULES.thrown;
-  const off = (walker: Walker) => Math.abs(turnBetween(heading, headingTo(player, placeOf(walker))));
-  const someone = walkers
-    .filter((walker) => !walker.splat && off(walker) <= assist && distance(player, placeOf(walker)) < range)
-    .sort((one, two) => off(one) - off(two))[0];
+function aimFor(walkers: readonly Walker[], player: Place, heading: number, assist: number): number {
+  const { speed } = RULES.thrown;
+  const someone = nearestTo(walkers, player, heading, assist);
   if (!someone) return heading;
   let there = placeOf(someone);
   for (let guess = 0; guess < 3; guess += 1) {
     there = placeOf(walk(someone, (distance(player, there) / speed) * 1000));
   }
   return headingTo(player, there);
+}
+
+/** The person nearest to an aim who can be hit, no further off it than `most`. */
+function nearestTo(walkers: readonly Walker[], player: Place, heading: number, most: number): Walker | null {
+  const off = (walker: Walker) => Math.abs(turnBetween(heading, headingTo(player, placeOf(walker))));
+  return (
+    walkers
+      .filter((one) => !one.splat && off(one) <= most && distance(player, placeOf(one)) < RULES.thrown.range)
+      .sort((one, two) => off(one) - off(two))[0] ?? null
+  );
 }
 
 const throwFrom = (id: number, player: Place, heading: number, kind: ItemKind): Thrown => ({
